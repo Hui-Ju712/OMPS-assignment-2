@@ -6,6 +6,7 @@
     python main.py --question 2 --variant all       # all three Q2 variants, saved as CSV
     python main.py --question 2 --variant bb        # Q2 with budget balance
     python main.py --question 2 --variant ir        # Q2 with budget balance and individual rationality
+    python main.py --question 2 --sensitivity       # Q2 uniform prices (cap, +BB, +BB+IR) over cap and discount
     python main.py --community my_mix --day d4      # select community and day
     python main.py --members                        # also print all members' summaries
     python main.py --demo                           # also run the Q3 scenario demonstration
@@ -21,7 +22,7 @@ import gurobipy as gp
 from src.data_loader import load_community, list_communities
 from src.model import EnergyCommunityModel
 from src.plotting import plot_community_schedule
-from src.sensitivity import run_sensitivity_study
+from src.sensitivity import run_q2_uniform_sensitivity, run_sensitivity_study
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
@@ -325,8 +326,6 @@ def main(argv=None) -> None:
         return
     if args.variant == "all" and args.export_model:
         ap.error("--export-model needs a single variant: cap, bb or ir")
-    if args.question == 2 and args.sensitivity:
-        ap.error("--sensitivity runs the Q1 studies; use --question 1 (the default)")
     if args.question == 1 and args.export_model:
         ap.error("--export-model requires --question 2")
 
@@ -343,9 +342,13 @@ def main(argv=None) -> None:
         out_dir = RESULTS_DIR / args.community
         out_dir.mkdir(parents=True, exist_ok=True)
         model_r, res_r = run_q1_base_comparison(com, out_dir)
+    elif args.sensitivity:
+        run_q2_uniform_sensitivity(com, RESULTS_DIR / f"{args.community}_sensitivity",
+                                   time_limit=args.time_limit,
+                                   daily_energy_rule=args.daily_energy_rule)
     else:
         run_q2_pricing(com, args, RESULTS_DIR)
-    if args.sensitivity:
+    if args.sensitivity and args.question == 1:
         sensitivity_dir = RESULTS_DIR / "base_sensitivity"
         sensitivity_dir.mkdir(parents=True, exist_ok=True)
         run_sensitivity_study(com, sensitivity_dir, reference_model=model_r, reference_result=res_r)
