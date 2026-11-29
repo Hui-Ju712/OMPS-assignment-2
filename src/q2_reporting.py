@@ -13,13 +13,17 @@ import pandas as pd
 NUMERIC = ["cost_DKK", "cost_above_C_DKK", "manager_balance_DKK", "peak_import_kW",
            "cap_exceedance_kWh", "max_cap_exceedance_kW", "hours_above_cap",
            "objective_bound_DKK", "mip_gap", "runtime_seconds", "members_worse_off_vs_R",
-           "members_worse_off_vs_I", "members_worse_off_vs_best"]
+           "members_worse_off_vs_I", "members_worse_off_vs_best",
+           "minimum_ir_shortfall_DKK", "soft_ir_shortfall_incumbent_DKK",
+           "soft_ir_shortfall_lower_bound_DKK"]
 COLORS = {"R":"#858b94", "I":"#cc873a", "C":"#202b3b", "DP_cap":"#3279ad",
-          "DP_bb":"#39856a", "DP_ir_individual":"#bd5575"}
+          "DP_bb":"#39856a", "DP_soft_ir_uniform":"#9272b0",
+          "DP_ir_individual":"#bd5575"}
 
 
 def _name(label):
     return {"DP_cap":"DP: cap", "DP_bb":"DP: +BB",
+            "DP_soft_ir_uniform":"DP: +BB+soft IR\nuniform prices",
             "DP_ir_individual":"DP: +BB+IR\nindividual prices"}.get(label, label)
 
 
@@ -27,6 +31,8 @@ def _status(row):
     if pd.notna(row["cost_DKK"]):
         return "Optimal" if row["status"] == "Optimal" else "Incumbent"
     text = str(row["status"]).lower()
+    if "incumbent available" in text:
+        return "Time limit; feasible incumbent, minimum unproven"
     return "Time limit; no incumbent" if "time limit" in text else str(row["status"])
 
 
@@ -198,7 +204,9 @@ def generate_q2_report(output, comparison_dirs=(), diagnose_ir=False, community=
     impact.to_csv(report/"member_impact.csv",index=False)
     costs = s.set_index("model")["cost_DKK"]
     increments = []
-    for step,previous in [("DP_cap","C"),("DP_bb","DP_cap"),("DP_ir_individual","DP_bb")]:
+    for step,previous in [("DP_cap","C"),("DP_bb","DP_cap"),
+                          ("DP_soft_ir_uniform","DP_bb"),
+                          ("DP_ir_individual","DP_bb")]:
         if step not in costs.index:continue
         known = previous in costs.index and pd.notna(costs[step]) and pd.notna(costs[previous])
         increments.append({"step":step,"reference":previous,
@@ -207,6 +215,8 @@ def generate_q2_report(output, comparison_dirs=(), diagnose_ir=False, community=
             "price_scope_changed": bool(previous in costs.index and
                 s.set_index("model").loc[step,"price_scope"] != s.set_index("model").loc[previous,"price_scope"]),
             "interpretation":(
+                "Uniform-price soft IR after exact BB; phase 1 minimizes total shortfall, phase 2 minimizes cost at that minimum"
+                if step == "DP_soft_ir_uniform" and known else
                 "Joint change: add IR and use individual prices; not an isolated cost of IR"
                 if step == "DP_ir_individual" and previous in costs.index and
                    s.set_index("model").loc[step,"price_scope"] != s.set_index("model").loc[previous,"price_scope"]
@@ -223,6 +233,7 @@ def generate_q2_report(output, comparison_dirs=(), diagnose_ir=False, community=
         ("Observed shortfall","DKK/day","max(0,member_cost_i-outside_cost_i)","Compensation needed at this settlement, not a global minimum"),
         ("Manager balance","DKK/day","member payments collected - external grid bill","Zero is exact budget balance"),
         ("Added requirement cost","DKK/day","observed cost after requirement - observed cost before","Only compare available solutions; check solver gaps"),
+        ("Soft-IR shortfall","DKK/day","phase-1 incumbent and lower bound for min sum_i s_i","A gap between bounds means the minimum and uniform hard-IR feasibility are unresolved"),
         ("Fixed-dispatch minimum shortfall","DKK/day","min sum_i v_i, cost_i<=outside_cost_i+v_i, with exact BB and fixed device schedules","Diagnostic only: prices reoptimized; dispatch fixed; not a global blocking-member proof"),
     ]
     pd.DataFrame(definitions,columns=["metric","unit","definition","reference_and_sign"]).to_csv(report/"metric_definitions.csv",index=False)

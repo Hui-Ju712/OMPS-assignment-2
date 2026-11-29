@@ -167,6 +167,7 @@ class EnergyCommunityModel:
         self.external_grid_cost = m.getObjective() - gp.quicksum(
             self.member_operating_cost.values()
         )
+        self.community_objective = m.getObjective()
         if config.get("budget_balance", False):
             self.con["budget_balance"] = m.addConstr(
                 gp.quicksum(self.member_payment.values()) == self.external_grid_cost,
@@ -186,6 +187,26 @@ class EnergyCommunityModel:
                     self.member_total_cost[i] <= value,
                     name=f"individual_rationality_{member.consumer_id}",
                 )
+        if config.get("soft_individual_rationality", False):
+            benchmarks = config.get("benchmark_costs")
+            ids = {member.consumer_id for member in self.members}
+            if benchmarks is None or not ids.issubset(benchmarks):
+                raise ValueError("Soft IR requires benchmark_costs mapping every consumer ID to its outside cost")
+            self.var["ir_shortfall"] = m.addVars(
+                len(self.members), lb=0.0, name="IR_shortfall"
+            )
+            self.con["soft_individual_rationality"] = {}
+            for i, member in enumerate(self.members):
+                value = float(benchmarks[member.consumer_id])
+                if not math.isfinite(value):
+                    raise ValueError("Every benchmark cost must be finite")
+                self.con["soft_individual_rationality"][i] = m.addConstr(
+                    self.member_total_cost[i] <= value + self.var["ir_shortfall"][i],
+                    name=f"soft_individual_rationality_{member.consumer_id}",
+                )
+            self.soft_ir_total = gp.quicksum(self.var["ir_shortfall"].values())
+            # Phase 1: prove the smallest total participation shortfall.
+            m.setObjective(self.soft_ir_total, GRB.MINIMIZE)
 
     def _build_variables(self):
         """Declare all decision variables with lb=-GRB.INFINITY for KKT dual extraction."""
@@ -419,7 +440,51 @@ class EnergyCommunityModel:
 
     def solve(self):
         """Solve the optimization model and return the results, including dual variables."""
-        self.m.optimize()
+        soft_ir_result = {}
+        if self.mode == "DP" and self.config.get("soft_individual_rationality", False):
+            self.m.optimize()
+            phase1_status = self.m.Status
+            phase1_runtime = self.m.Runtime
+            phase1_bound = self.m.ObjBound if abs(self.m.ObjBound) < GRB.INFINITY else None
+            if phase1_status != GRB.OPTIMAL:
+                shortfall_incumbent = self.m.ObjVal if self.m.SolCount else None
+                return {
+                    "objective_value": None,
+                    "status": ("Soft IR phase 1 time limit; incumbent available, minimum unproven"
+                               if self.m.SolCount else
+                               "Soft IR phase 1 did not find an incumbent; minimum unproven"),
+                    "solver_status": phase1_status,
+                    "runtime_seconds": phase1_runtime,
+                    "objective_bound": phase1_bound,
+                    "mip_gap": self.m.MIPGap if self.m.SolCount else None,
+                    "minimum_ir_shortfall_DKK": None,
+                    "soft_ir_shortfall_incumbent_DKK": shortfall_incumbent,
+                    "soft_ir_shortfall_lower_bound_DKK": phase1_bound,
+                    "soft_ir_phase1_status": phase1_status,
+                    "soft_ir_phase1_runtime_seconds": phase1_runtime,
+                    "ir_shortfalls": ({
+                        member.consumer_id: self.var["ir_shortfall"][i].X
+                        for i, member in enumerate(self.members)
+                    } if self.m.SolCount else {}),
+                }
+            minimum_shortfall = self.m.ObjVal
+            soft_ir_result = {
+                "minimum_ir_shortfall_DKK": minimum_shortfall,
+                "soft_ir_shortfall_incumbent_DKK": minimum_shortfall,
+                "soft_ir_shortfall_lower_bound_DKK": phase1_bound,
+                "soft_ir_phase1_status": phase1_status,
+                "soft_ir_phase1_runtime_seconds": phase1_runtime,
+            }
+            self.con["minimum_soft_ir_shortfall"] = self.m.addConstr(
+                self.soft_ir_total == minimum_shortfall,
+                name="minimum_soft_ir_shortfall",
+            )
+            # Phase 2: find the least-cost community outcome among all minimum-shortfall outcomes.
+            self.m.setObjective(self.community_objective, GRB.MINIMIZE)
+            self.m.optimize()
+
+        if not soft_ir_result:
+            self.m.optimize()
         
         if self.m.SolCount == 0 and self.mode == "DP":
             statuses = {
@@ -436,6 +501,7 @@ class EnergyCommunityModel:
                 "runtime_seconds": self.m.Runtime,
                 "objective_bound": bound if math.isfinite(bound) and abs(bound) < GRB.INFINITY else None,
                 "mip_gap": None,
+                **soft_ir_result,
             }
         if self.m.SolCount == 0:
             raise RuntimeError(
@@ -450,7 +516,11 @@ class EnergyCommunityModel:
             "status": "Optimal" if self.m.Status == GRB.OPTIMAL else "Feasible incumbent",
             "solver_status": self.m.Status,
             "runtime_seconds": self.m.Runtime,
+            **soft_ir_result,
         }
+        if soft_ir_result:
+            results["soft_ir_phase2_runtime_seconds"] = self.m.Runtime
+            results["runtime_seconds"] += soft_ir_result["soft_ir_phase1_runtime_seconds"]
         
         # Extract internal clearing prices for Model C before calculating settlements.
         internal_prices = None
@@ -482,6 +552,11 @@ class EnergyCommunityModel:
             results["objective_bound"] = self.m.ObjBound
             from src.pricing import pricing_diagnostics
             results.update(pricing_diagnostics(self, internal_prices))
+            if self.config.get("soft_individual_rationality", False):
+                results["ir_shortfalls"] = {
+                    member.consumer_id: self.var["ir_shortfall"][i].X
+                    for i, member in enumerate(self.members)
+                }
 
         results.update(self._cost_breakdown(internal_prices))
             
