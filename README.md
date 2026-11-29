@@ -365,11 +365,13 @@ python main.py --question 2 --variant soft-ir
 python main.py --question 2 --variant ir
 ```
 
-By default IR still compares with both R and I. The individual-price runs save
-the same four CSVs in a folder with `_individual` appended, preserving uniform
+By default IR still compares with both R and I. Individual-price runs save the
+result CSVs in a folder with `_individual` appended, preserving uniform
 results. Prices are recorded per member in `members_schedule.csv`; a community
 price is blank in `schedule.csv` because there is no single common price. Bounds
-are unchanged by default; `--price-min 0` explicitly tests nonnegative prices.
+for uniform-price runs are configurable with `--price-min` and `--price-max`.
+Every individual-price run has a fixed lower bound of 0 DKK/kWh, even if a
+different `--price-min` is supplied; this is recorded in the result CSVs.
 
 For individual prices, the code first attempts to find prices supporting C's
 dispatch as a MIP start, then solves the full DP model without fixing dispatch.
@@ -391,7 +393,7 @@ For a fresh experiment and its report:
 
 ```bash
 python main.py --question 2 --variant all --diagnose-ir
-python main.py --question 2 --variant all --price-scope individual --price-min 0 --diagnose-ir
+python main.py --question 2 --variant all --price-scope individual --diagnose-ir
 ```
 
 The comparison option adds only the DP cases from the extra folder, checks the

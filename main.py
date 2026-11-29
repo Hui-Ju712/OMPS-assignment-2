@@ -149,7 +149,8 @@ def save_q2_results(models, results, output, args):
             "price_scope": model.config.get("price_scope", "uniform"),
             "discount": model.discount, "penalty_DKK_per_kWh": model.penalty,
             "cap_factor": model.cap_factor, "IR_reference": args.ir_reference,
-            "price_min": args.price_min, "price_max": args.price_max,
+            "price_min": model.config.get("price_bounds", (args.price_min, args.price_max))[0],
+            "price_max": model.config.get("price_bounds", (args.price_min, args.price_max))[1],
             "time_limit_seconds": args.time_limit, "target_mip_gap": args.mip_gap,
         }
         benchmarks = model.config.get("benchmark_costs", {})
@@ -251,12 +252,14 @@ def run_q2_pricing(data, args, results_dir=RESULTS_DIR):
     models, results = {}, {}
 
     def configuration(variant):
+        price_scope = ("individual" if variant == "ir" else
+                       "uniform" if variant == "soft-ir" else (args.price_scope or "uniform"))
+        price_min = 0.0 if price_scope == "individual" else args.price_min
         config = dict(common, budget_balance=variant in {"bb", "soft-ir", "ir"},
                       individual_rationality=variant == "ir",
                       soft_individual_rationality=variant == "soft-ir",
-                      price_bounds=(args.price_min, args.price_max),
-                      price_scope=("individual" if variant == "ir" else
-                                   "uniform" if variant == "soft-ir" else (args.price_scope or "uniform")),
+                      price_bounds=(price_min, args.price_max),
+                      price_scope=price_scope,
                       time_limit=args.time_limit, mip_gap=args.mip_gap)
         if variant in {"ir", "soft-ir"}:
             references = ("R", "I") if args.ir_reference == "both" else (args.ir_reference,)
@@ -331,7 +334,8 @@ def main(argv=None) -> None:
     q2.add_argument("--discount", type=float)
     q2.add_argument("--penalty", type=float)
     q2.add_argument("--cap-factor", type=float, default=1.0)
-    q2.add_argument("--price-min", type=float)
+    q2.add_argument("--price-min", type=float,
+                    help="minimum for uniform prices; individual-price models always use a 0 lower bound")
     q2.add_argument("--price-max", type=float)
     q2.add_argument("--daily-energy-rule", choices=("fixed", "minimum"), default="minimum",
                     help="daily load constraint for Q2 and its R/I/C benchmarks (default: minimum-energy inequality)")
