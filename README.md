@@ -319,7 +319,7 @@ Optional switches impose exact budget balance and member-level individual
 rationality. The solution concept is optimistic when responses are not unique.
 
 ```bash
-python main.py --question 2 --variant all   # run and save all three variants
+python main.py --question 2 --variant all   # R, I, C, DP: cap, DP-BB, DP-BB-IR individual prices
 python main.py --question 2 --variant cap
 python main.py --question 2 --variant bb
 python main.py --question 2 --variant ir --ir-reference both
@@ -396,10 +396,11 @@ python main.py --question 2 --variant all --diagnose-ir
 python main.py --question 2 --variant all --price-scope individual --diagnose-ir
 ```
 
-The comparison option adds only the DP cases from the extra folder, checks the
+The `all` run reports exactly R, I, C, DP: cap, DP-BB and DP-BB-IR individual prices,
+in that order. It does not include the separate soft-IR experiment. The comparison option adds only the DP cases from the extra folder, checks the
 day, energy rule, contract, IR reference and R/I/C benchmark costs, and labels
 the price-scope extension separately. Price bounds remain visible in the CSV.
-Use the same settings across the cap -> BB -> soft-IR -> individual-price IR comparison.
+Use the same settings across the cap -> BB -> individual-price IR comparison.
 
 Report files:
 
@@ -434,14 +435,13 @@ and a time limit with no incumbent in all comparisons.
 
 ### Soft IR versus individual-price IR
 
-`--variant all` runs cap-only, exact BB, uniform-price soft IR, and hard IR with
-individual prices. Soft IR keeps exact budget balance and allows dispatch to
-change. Its first solve minimizes the sum of nonnegative member shortfalls
-against the selected outside option; the second minimizes community cost while
-fixing that minimum shortfall. A proven zero minimum means uniform-price hard
-IR is feasible. A positive proven minimum quantifies the smallest aggregate
-participation compromise for this model. A time limit in phase 1 is not a
-feasibility or infeasibility proof.
+`--variant soft-ir` runs the separate uniform-price soft-IR experiment. Soft IR
+keeps exact budget balance and allows dispatch to change. Its first solve
+minimizes the sum of nonnegative member shortfalls against the selected outside
+option; the second minimizes community cost while fixing that minimum shortfall.
+A proven zero minimum means uniform-price hard IR is feasible. A positive proven
+minimum quantifies the smallest aggregate participation compromise for this
+model. A time limit in phase 1 is not a feasibility or infeasibility proof.
 
 `--variant ir` remains the hard-IR individual-price case. Compare its member
 shortfalls and community cost with `DP_soft_ir_uniform` in

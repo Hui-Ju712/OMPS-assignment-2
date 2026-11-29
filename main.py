@@ -248,7 +248,9 @@ def run_q2_pricing(data, args, results_dir=RESULTS_DIR):
         common["discount"] = args.discount
     if args.penalty is not None:
         common["penalty"] = args.penalty
-    variants = ("cap", "bb", "soft-ir", "ir") if args.variant == "all" else (args.variant,)
+    # `all` is the report comparison requested for Q2: shared R/I/C benchmarks,
+    # followed by cap-only, exact BB, and hard IR with individual prices.
+    variants = ("cap", "bb", "ir") if args.variant == "all" else (args.variant,)
     models, results = {}, {}
 
     def configuration(variant):

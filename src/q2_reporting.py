@@ -18,13 +18,33 @@ NUMERIC = ["cost_DKK", "cost_above_C_DKK", "manager_balance_DKK", "peak_import_k
            "soft_ir_shortfall_lower_bound_DKK"]
 COLORS = {"R":"#858b94", "I":"#cc873a", "C":"#202b3b", "DP_cap":"#3279ad",
           "DP_bb":"#39856a", "DP_soft_ir_uniform":"#9272b0",
-          "DP_ir_individual":"#bd5575"}
+          "DP_ir_individual":"#bd5575", "DP_bb_uniform":"#39856a",
+          "DP_bb_individual":"#39856a", "DP_cap_uniform":"#3279ad",
+          "DP_cap_individual":"#3279ad"}
+
+MODEL_ORDER = {
+    "R": 0, "I": 1, "C": 2,
+    "DP_cap": 3, "DP_cap_uniform": 3, "DP_cap_individual": 3,
+    "DP_bb": 4, "DP_bb_uniform": 4, "DP_bb_individual": 4,
+    "DP_soft_ir_uniform": 5, "DP_ir_individual": 6,
+}
 
 
 def _name(label):
-    return {"DP_cap":"DP: cap", "DP_bb":"DP: +BB",
+    return {"DP_cap":"DP: cap", "DP_cap_uniform":"DP: cap", "DP_cap_individual":"DP: cap",
+            "DP_bb":"DP: +BB", "DP_bb_uniform":"DP: +BB", "DP_bb_individual":"DP: +BB",
             "DP_soft_ir_uniform":"DP: +BB+soft IR\nuniform prices",
             "DP_ir_individual":"DP: +BB+IR\nindividual prices"}.get(label, label)
+
+
+def _sort_models(frames):
+    """Use the same conceptual order in every report table and figure."""
+    for frame in frames.values():
+        if "model" in frame:
+            frame["_model_order"] = frame["model"].map(MODEL_ORDER).fillna(100)
+            frame.sort_values(["_model_order", "model"], kind="stable", inplace=True)
+            frame.drop(columns="_model_order", inplace=True)
+            frame.reset_index(drop=True, inplace=True)
 
 
 def _status(row):
@@ -178,6 +198,7 @@ def generate_q2_report(output, comparison_dirs=(), diagnose_ir=False, community=
             extra = other[key][other[key]["model"].isin(mapping)].copy()
             extra["model"] = extra["model"].map(mapping)
             f[key] = pd.concat([f[key],extra],ignore_index=True)
+    _sort_models(f)
     report = output/"report"
     report.mkdir(exist_ok=True)
     s = f["summary"].copy()
@@ -204,9 +225,14 @@ def generate_q2_report(output, comparison_dirs=(), diagnose_ir=False, community=
     impact.to_csv(report/"member_impact.csv",index=False)
     costs = s.set_index("model")["cost_DKK"]
     increments = []
-    for step,previous in [("DP_cap","C"),("DP_bb","DP_cap"),
-                          ("DP_soft_ir_uniform","DP_bb"),
-                          ("DP_ir_individual","DP_bb")]:
+    bb_model = next((label for label in ["DP_bb", "DP_bb_uniform", "DP_bb_individual"]
+                     if label in costs.index), None)
+    cap_model = next((label for label in ["DP_cap", "DP_cap_uniform", "DP_cap_individual"]
+                      if label in costs.index), None)
+    steps = [(cap_model, "C"), (bb_model, cap_model or "C"),
+             ("DP_soft_ir_uniform", bb_model), ("DP_ir_individual", bb_model)]
+    for step,previous in steps:
+        if step is None: continue
         if step not in costs.index:continue
         known = previous in costs.index and pd.notna(costs[step]) and pd.notna(costs[previous])
         increments.append({"step":step,"reference":previous,
