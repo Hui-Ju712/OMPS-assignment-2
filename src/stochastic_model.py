@@ -163,18 +163,33 @@ class StochasticPricingModel:
     """Two-stage risk-neutral pricing MPEC; first-stage prices are shared by all scenarios."""
 
     def __init__(self, data: CommunityData, scenarios: list[dict], config: dict | None = None,
-                 verbose: bool = False):
+                 verbose: bool = False, price_start: dict | None = None,
+                 primal_start: dict | None = None):
         self.data = data
         self.config = dict(config or {})
+        self.price_start = price_start
+        self.primal_start = primal_start or {}
         self.objective_type = self.config.get("objective_type", "expected")
-        self.cap_constraint_type = self.config.get("cap_constraint_type", "none")
-        if self.objective_type != "expected":
-            raise NotImplementedError("Only objective_type='expected' is implemented in this foundation")
-        if self.cap_constraint_type != "none":
-            raise NotImplementedError("Only cap_constraint_type='none' is implemented in this foundation")
+        if self.objective_type not in {"expected", "cvar"}:
+            raise ValueError("objective_type must be 'expected' or 'cvar'")
+        self.cvar_alpha = float(self.config.get("cvar_alpha", 0.80))
+        self.cvar_weight = float(self.config.get("cvar_weight", 0.50))
+        if not 0.0 < self.cvar_alpha < 1.0:
+            raise ValueError("cvar_alpha must be in (0, 1)")
+        if not 0.0 <= self.cvar_weight <= 1.0:
+            raise ValueError("cvar_weight must be in [0, 1]")
+        self.cc_target = self.config.get("cc_target", "none")
+        self.cc_epsilon = float(self.config.get("cc_epsilon", 0.20))
+        self.cc_tolerance = float(self.config.get("cc_tolerance", 5.0))
+        if self.cc_target not in {"none", "bb", "cap", "ir"}:
+            raise ValueError("cc_target must be 'none', 'bb', 'cap', or 'ir'")
+        if not 0.0 <= self.cc_epsilon <= 1.0:
+            raise ValueError("cc_epsilon must be in [0, 1]")
+        if self.cc_tolerance < 0.0:
+            raise ValueError("cc_tolerance must be nonnegative")
         if self.config.get("price_scope", "individual") != "individual":
             raise ValueError("Question 3 requires differentiated individual prices")
-        if self.config.get("daily_energy_rule", "fixed") not in {"fixed", "minimum"}:
+        if self.config.get("daily_energy_rule", "minimum") not in {"fixed", "minimum"}:
             raise ValueError("daily_energy_rule must be 'fixed' or 'minimum'")
         self.discount = float(self.config.get("discount", data.contract.tariff_discount_ratio))
         self.penalty = float(self.config.get("penalty", data.contract.penalty_DKK_per_kWh))
@@ -193,10 +208,14 @@ class StochasticPricingModel:
         self.m.Params.OutputFlag = 1 if verbose else 0
         self.m.Params.TimeLimit = float(self.config.get("time_limit", 300.0))
         self.m.Params.MIPGap = float(self.config.get("mip_gap", 1e-4))
+        if self.objective_type == "cvar" and self.cvar_weight >= 0.75:
+            self.m.Params.MIPFocus = 1
+            self.m.Params.Heuristics = 0.25
         self.var: dict[str, Any] = {"scenario": {}}
         self.con: dict[str, Any] = {"scenario": {}}
         self.member_kkt: list[dict] = []
         self.prices = None
+        self.cc_binary = {}
         self._built = False
 
     def build_model(self):
@@ -208,11 +227,36 @@ class StochasticPricingModel:
         if math.isnan(lower) or math.isnan(upper) or lower > upper:
             raise ValueError("Invalid price_bounds")
         self.prices = self.m.addVars(len(self.members), 24, lb=lower, ub=upper, name="x_it")
+        if self.price_start is not None:
+            for i, member in enumerate(self.members):
+                for t in self.T:
+                    self.prices[i, t].Start = float(self.price_start[member.consumer_id][t])
+        start_prices = self.primal_start.get("prices_x_it")
+        if start_prices is not None:
+            for i, member in enumerate(self.members):
+                for t in self.T:
+                    self.prices[i, t].Start = float(start_prices[member.consumer_id][t])
         scenario_costs = []
         weighted_balance = gp.LinExpr()
         weighted_ir = {i: gp.LinExpr() for i in range(len(self.members))}
         for omega, scenario in enumerate(self.scenarios):
             self._build_scenario(omega, scenario)
+            scenario_starts = self.primal_start.get("scenarios", [])
+            if omega < len(scenario_starts):
+                starts = scenario_starts[omega]
+                variables = self.var["scenario"][omega]
+                member_starts = starts.get("members", {})
+                for i, member in enumerate(self.members):
+                    values = member_starts.get(member.consumer_id, {})
+                    for var_key in ("load", "pv", "dev", "p_ch", "p_dis", "soc"):
+                        if var_key not in values:
+                            continue
+                        for t, value in enumerate(values[var_key]):
+                            variables[var_key][i, t].Start = float(value)
+                for var_key in ("P_imp", "P_exp", "P_below", "P_exc", "cap_slack"):
+                    if var_key in starts:
+                        for t, value in enumerate(starts[var_key]):
+                            variables[var_key][t].Start = float(value)
             probability = scenario["probability"]
             scenario_costs.append(probability * self.var["scenario"][omega]["community_cost"])
             weighted_balance += probability * self.var["scenario"][omega]["budget_balance"]
@@ -223,8 +267,55 @@ class StochasticPricingModel:
             benchmark = sum(s["probability"] * float(s["benchmark_costs"][member.consumer_id])
                             for s in self.scenarios)
             self.m.addConstr(weighted_ir[i] <= benchmark, name=f"expected_ir_{member.consumer_id}")
-        self.m.setObjective(gp.quicksum(scenario_costs), GRB.MINIMIZE)
+        expected_cost = gp.quicksum(scenario_costs)
+        self.var["expected_cost"] = expected_cost
+
+        if self.objective_type == "cvar":
+            self.var["eta"] = self.m.addVar(lb=-GRB.INFINITY, name="eta")
+            self.var["u_cvar"] = self.m.addVars(len(self.scenarios), lb=0.0, name="u_cvar")
+            if "eta" in self.primal_start:
+                self.var["eta"].Start = float(self.primal_start["eta"])
+            for omega, value in enumerate(self.primal_start.get("u_cvar", [])):
+                if omega < len(self.scenarios):
+                    self.var["u_cvar"][omega].Start = float(value)
+            for omega, scenario in enumerate(self.scenarios):
+                self.m.addConstr(
+                    self.var["u_cvar"][omega] >= self.var["scenario"][omega]["community_cost"]
+                    - self.var["eta"], name=f"cvar_excess_{omega}")
+            cvar_expr = self.var["eta"] + gp.quicksum(
+                scenario["probability"] * self.var["u_cvar"][omega]
+                for omega, scenario in enumerate(self.scenarios)) / (1.0 - self.cvar_alpha)
+            self.var["cvar_expr"] = cvar_expr
+            objective = ((1.0 - self.cvar_weight) * expected_cost
+                         + self.cvar_weight * cvar_expr)
+        else:
+            objective = expected_cost
+
+        if self.cc_target != "none" and self.cc_epsilon < 1.0 - 1e-12:
+            self.cc_binary = self.m.addVars(len(self.scenarios), vtype=GRB.BINARY, name="y_cc")
+            self.m.addConstr(
+                gp.quicksum(scenario["probability"] * self.cc_binary[omega]
+                            for omega, scenario in enumerate(self.scenarios)) <= self.cc_epsilon,
+                name="cc_probability_budget")
+            for omega, scenario in enumerate(self.scenarios):
+                v = self.var["scenario"][omega]
+                y = self.cc_binary[omega]
+                if self.cc_target == "bb":
+                    self.m.addConstr(v["budget_balance"] >= -self.cc_tolerance - 500.0 * y,
+                                     name=f"cc_bb_{omega}")
+                elif self.cc_target == "cap":
+                    self.m.addConstr(gp.quicksum(v["P_exc"][t] for t in self.T)
+                                     <= self.cc_tolerance + 200.0 * y,
+                                     name=f"cc_cap_{omega}")
+                else:
+                    for i, member in enumerate(self.members):
+                        benchmark = float(scenario["benchmark_costs"][member.consumer_id])
+                        self.m.addConstr(
+                            v["member_total_cost"][i] - benchmark
+                            <= self.cc_tolerance + 200.0 * y,
+                            name=f"cc_ir_{omega}_{member.consumer_id}")
         self.m.update()
+        self.m.setObjective(objective, GRB.MINIMIZE)
         self._built = True
         return self
 
@@ -248,7 +339,7 @@ class StochasticPricingModel:
             c[f"l_min_{i}"] = m.addConstrs((v["load"][i, t] >= member.load_lower_kWh[t] for t in self.T), name=f"{prefix}_l_min_{i}")
             c[f"l_max_{i}"] = m.addConstrs((v["load"][i, t] <= member.load_upper_kWh[t] for t in self.T), name=f"{prefix}_l_max_{i}")
             energy = gp.quicksum(v["load"][i, t] for t in self.T)
-            minimum_rule = self.config.get("daily_energy_rule", "fixed") == "minimum"
+            minimum_rule = self.config.get("daily_energy_rule", "minimum") == "minimum"
             if member.min_daily_energy_kWh is not None:
                 c[f"E_min_{i}"] = m.addConstr(
                     energy >= member.min_daily_energy_kWh if minimum_rule else energy == member.min_daily_energy_kWh,
@@ -379,6 +470,7 @@ class StochasticPricingModel:
         if self.m.SolCount == 0:
             raise RuntimeError(f"Stochastic pricing model has no incumbent (Gurobi status {self.m.Status})")
         diagnostics = self.diagnostics()
+        expected_cost = float(self.var["expected_cost"].getValue())
         prices = {member.consumer_id: [self.prices[i, t].X for t in self.T]
                   for i, member in enumerate(self.members)}
         in_sample = []
@@ -395,14 +487,37 @@ class StochasticPricingModel:
                               "imports_kW": [v["P_imp"][t].X for t in self.T],
                               "exports_kW": [v["P_exp"][t].X for t in self.T],
                               "exceedance_kW": [v["P_exc"][t].X for t in self.T]})
-        return {"status": "Optimal" if self.m.Status == GRB.OPTIMAL else "Feasible incumbent",
+        result = {"status": "Optimal" if self.m.Status == GRB.OPTIMAL else "Feasible incumbent",
                 "objective_value_DKK": self.m.ObjVal,
+            "expected_cost_DKK": expected_cost,
                 "objective_bound_DKK": self.m.ObjBound,
                 "mip_gap": self.m.MIPGap if self.m.IsMIP else 0.0,
                 "runtime_seconds": self.m.Runtime,
                 "wall_runtime_seconds": elapsed,
                 "model_size": self.model_size(), "prices_x_it": prices,
                 "in_sample": in_sample, "diagnostics": diagnostics}
+        if self.objective_type == "cvar":
+            result["in_sample_cvar_DKK"] = float(self.var["cvar_expr"].getValue())
+            result["eta_var_DKK"] = float(self.var["eta"].X)
+        if self.cc_target != "none":
+            violations = []
+            violation_probability = 0.0
+            for omega, scenario in enumerate(self.scenarios):
+                v = self.var["scenario"][omega]
+                if self.cc_target == "bb":
+                    amount = -float(v["budget_balance"].getValue())
+                elif self.cc_target == "cap":
+                    amount = sum(v["P_exc"][t].X for t in self.T)
+                else:
+                    amount = max((float(v["member_total_cost"][i].getValue())
+                                  - float(scenario["benchmark_costs"][member.consumer_id])
+                                  for i, member in enumerate(self.members)), default=0.0)
+                if amount > self.cc_tolerance + 1e-6:
+                    violations.append(scenario["id"])
+                    violation_probability += scenario["probability"]
+            result["cc_violated_scenarios"] = violations
+            result["cc_in_sample_violation_prob"] = float(violation_probability)
+        return result
 
     def model_size(self) -> dict:
         return {"variables_continuous": sum(v.VType == GRB.CONTINUOUS for v in self.m.getVars()),
@@ -432,6 +547,10 @@ class StochasticPricingModel:
                 payment_residual = max(payment_residual, abs(direct - v["payment"][i].getValue()))
         import_export = max((min(v["P_imp"][t].X, v["P_exp"][t].X)
                              for v in self.var["scenario"].values() for t in self.T), default=0.0)
+        simultaneous_battery = max((min(v["p_ch"][i, t].X, v["p_dis"][i, t].X)
+                        for omega, v in self.var["scenario"].items()
+                        for i, member in enumerate(self.scenarios[omega]["data"].members)
+                        if member.has_battery for t in self.T), default=0.0)
         exceedance = max((abs(v["P_exc"][t].X - max(0.0, v["P_imp"][t].X -
                            self.scenarios[omega]["data"].contract.capacity_limit_kW[t] * self.cap_factor))
                           for omega, v in self.var["scenario"].items() for t in self.T), default=0.0)
@@ -440,6 +559,7 @@ class StochasticPricingModel:
                 "kkt_complementarity_residual": complementarity,
                 "payment_identity_residual": payment_residual,
                 "max_simultaneous_import_export_kW": import_export,
+                "max_simultaneous_battery_kW": simultaneous_battery,
                 "max_fictitious_exceedance_kW": exceedance}
 
     def dispose(self):
@@ -635,7 +755,7 @@ def evaluate_prices_on_scenarios(prices_x_it: dict | np.ndarray, scenarios: list
     cap_factor = float(config.get("cap_factor", 1.0))
     discount = float(config.get("discount", data.contract.tariff_discount_ratio))
     penalty = float(config.get("penalty", data.contract.penalty_DKK_per_kWh))
-    daily_rule = config.get("daily_energy_rule", "fixed")
+    daily_rule = config.get("daily_energy_rule", "minimum")
     rows = []
     for scenario in prepared:
         scenario_data = scenario["data"]
@@ -744,16 +864,18 @@ def evaluate_prices_on_scenarios(prices_x_it: dict | np.ndarray, scenarios: list
     return {"scenario_count": len(rows), "scenarios": rows, "summary": summary}
 
 
-def make_model_config(data: CommunityData, price_min: float | None = 0.01,
-                      price_max: float | None = 20.0, **overrides) -> dict:
+def make_model_config(data: CommunityData, price_min: float | None = 0,
+                      price_max: float | None = None, **overrides) -> dict:
     """Create a Q3 configuration with Q2 contract defaults and price-bound semantics."""
-    lower = 0.01 if price_min is None else float(price_min)
-    upper = 20.0 if price_max is None else float(price_max)
-    config = {"objective_type": "expected", "cap_constraint_type": "none",
+    lower = 0 if price_min is None else float(price_min)
+    upper = None if price_max is None else float(price_max)
+    config = {"objective_type": "expected", "cc_target": "none",
               "price_scope": "individual", "price_bounds": (lower, upper),
               "discount": data.contract.tariff_discount_ratio,
               "penalty": data.contract.penalty_DKK_per_kWh,
-              "cap_factor": 1.0, "daily_energy_rule": "fixed",
+              "cap_factor": 1.0, "daily_energy_rule": "minimum",
+              "cvar_alpha": 0.80, "cvar_weight": 0.50,
+              "cc_epsilon": 0.20, "cc_tolerance": 5.0,
               "ir_reference": "both", "time_limit": 300.0, "mip_gap": 1e-4}
     config.update(overrides)
     return config
