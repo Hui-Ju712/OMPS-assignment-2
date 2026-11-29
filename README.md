@@ -324,7 +324,7 @@ Optional switches impose exact budget balance and member-level individual
 rationality. The solution concept is optimistic when responses are not unique.
 
 ```bash
-python main.py --question 2 --variant all   # run and save all three variants
+python main.py --question 2 --variant all   # R, I, C, DP: cap, DP-BB, DP-BB-IR individual prices
 python main.py --question 2 --variant cap
 python main.py --question 2 --variant bb
 python main.py --question 2 --variant ir --ir-reference both
@@ -355,25 +355,28 @@ fixed-energy equality can be reproduced for Q2 with `--daily-energy-rule fixed`.
 
 ### Q2 extension: member-specific prices
 
-Cap-only and BB use uniform prices by default. The IR step uses member-specific
+Cap-only, BB and soft IR use uniform prices. The hard-IR variant uses member-specific
 prices, relaxing only the requirement that all members face the same hourly price:
 `lambda[t]` becomes `lambda[i,t]`. Exact budget balance and the selected IR
-benchmark remain enforced; no participation slack or external subsidy is added.
+benchmark remain enforced in hard IR; the separate soft-IR variant adds explicit
+nonnegative participation shortfalls and reports their minimum total.
 This follows the member-specific price structure of Crowley, Kazempour and
 Mitridati (Applied Energy 382, 2025, 125154), adapted to the assignment's devices,
 external tariff contract and MILP objective. The paper's network model, quadratic
 fairness penalties and benefit/loss variables are not copied.
 
 ```bash
-python main.py --question 2 --variant ir --price-scope individual
-python main.py --question 2 --variant ir --price-scope individual --ir-reference I
+python main.py --question 2 --variant soft-ir
+python main.py --question 2 --variant ir
 ```
 
-By default IR still compares with both R and I. The individual-price runs save
-the same four CSVs in a folder with `_individual` appended, preserving uniform
+By default IR still compares with both R and I. Individual-price runs save the
+result CSVs in a folder with `_individual` appended, preserving uniform
 results. Prices are recorded per member in `members_schedule.csv`; a community
 price is blank in `schedule.csv` because there is no single common price. Bounds
-are unchanged by default; `--price-min 0` explicitly tests nonnegative prices.
+for uniform-price runs are configurable with `--price-min` and `--price-max`.
+Every individual-price run has a fixed lower bound of 0 DKK/kWh, even if a
+different `--price-min` is supplied; this is recorded in the result CSVs.
 
 For individual prices, the code first attempts to find prices supporting C's
 dispatch as a MIP start, then solves the full DP model without fixing dispatch.
@@ -384,7 +387,7 @@ solution must still pass the full solver, KKT, settlement and IR checks.
 
 Every normal Q2 run calls `src/q2_reporting.py` from `main.py` and saves figures
 and tables under the run's `report/` folder. To generate them from saved CSVs
-without re-solving the three DP experiments:
+without re-solving the DP experiments:
 
 ```bash
 python main.py --question 2 --variant all --report-only
@@ -395,13 +398,14 @@ For a fresh experiment and its report:
 
 ```bash
 python main.py --question 2 --variant all --diagnose-ir
-python main.py --question 2 --variant all --price-scope individual --price-min 0 --diagnose-ir
+python main.py --question 2 --variant all --price-scope individual --diagnose-ir
 ```
 
-The comparison option adds only the DP cases from the extra folder, checks the
+The `all` run reports exactly R, I, C, DP: cap, DP-BB and DP-BB-IR individual prices,
+in that order. It does not include the separate soft-IR experiment. The comparison option adds only the DP cases from the extra folder, checks the
 day, energy rule, contract, IR reference and R/I/C benchmark costs, and labels
 the price-scope extension separately. Price bounds remain visible in the CSV.
-Use the same settings across the mandatory cap -> BB -> BB+IR decomposition.
+Use the same settings across the cap -> BB -> individual-price IR comparison.
 
 Report files:
 
@@ -413,6 +417,8 @@ Report files:
 - `member_gains.png` and `member_impact.csv`: gains against both R and I, plus
   the observed shortfall against the selected IR reference. These are losses
   under a saved settlement, not a proof that those members block every solution.
+- `soft_ir_shortfalls.csv`: per-member shortfalls for the best phase-1 incumbent;
+  `summary.csv` records its upper bound and the solver's lower bound separately.
 - `import_profiles.png`: metered import against the cap, comparing Q1 with Q2.
 - `posted_prices.png`: member-by-hour prices from the most constrained solved DP case.
 - `metric_definitions.csv`: units, reference situations, equations and sign conventions.
@@ -432,16 +438,20 @@ Prices and member benefit allocations can be nonunique. Report the saved
 settlement as one outcome, and distinguish an optimal solution, an incumbent
 and a time limit with no incumbent in all comparisons.
 
-### Current Q2 comparison sequence
+### Soft IR versus individual-price IR
 
-`--variant all` runs cap-only, then exact BB, then exact BB+IR with individual
-prices. The retired uniform-price BB+IR case is not run or shown in reports.
-`--variant ir` automatically uses individual prices; `--price-scope uniform`
-is rejected for that variant. `--price-scope` remains available for cap/BB
-comparisons. Existing legacy uniform-IR CSV rows are omitted when rebuilding
-reports, without rewriting those historical CSV files.
+`--variant soft-ir` runs the separate uniform-price soft-IR experiment. Soft IR
+keeps exact budget balance and allows dispatch to change. Its first solve
+minimizes the sum of nonnegative member shortfalls against the selected outside
+option; the second minimizes community cost while fixing that minimum shortfall.
+A proven zero minimum means uniform-price hard IR is feasible. A positive proven
+minimum quantifies the smallest aggregate participation compromise for this
+model. A time limit in phase 1 is not a feasibility or infeasibility proof.
 
-The final step changes both the participation requirement and the price scope.
-Its cost difference must therefore be described as the effect of that combined
-change, not as the isolated efficiency cost of adding IR under uniform prices.
-The earlier uniform-IR time limits did not establish mathematical infeasibility.
+`--variant ir` remains the hard-IR individual-price case. Compare its member
+shortfalls and community cost with `DP_soft_ir_uniform` in
+`member_costs.csv` and `summary.csv`. The individual-price result is feasible
+only if the solver returns an incumbent satisfying its exact BB and hard-IR
+constraints; a time limit without an incumbent does not prove infeasibility.
+`--price-scope` remains available for cap/BB comparisons; soft IR always uses
+uniform prices, and hard IR always uses individual prices.
