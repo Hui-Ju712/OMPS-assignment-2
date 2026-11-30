@@ -3,9 +3,11 @@
     python main.py                                  # Q1 base comparison (R, I, C)
     python main.py --sensitivity                    # Q1 plus contract sensitivity studies
     python main.py --question 2                     # Q2 pricing model, cap-only variant
-    python main.py --question 2 --variant all       # all three Q2 variants, saved as CSV
+    python main.py --question 2 --variant all       # R, I, C, DP cap, DP-BB, soft-IR uniform, soft-IR individual
     python main.py --question 2 --variant bb        # Q2 with budget balance
-    python main.py --question 2 --variant ir        # Q2 with budget balance and individual rationality
+    python main.py --question 2 --variant soft-ir   # Q2 with uniform prices, exact BB and lexicographic soft IR
+    python main.py --question 2 --variant soft-ir-individual  # Q2 with individual prices, exact BB and lexicographic soft IR
+    python main.py --question 2 --variant ir        # Q2 with exact BB and hard IR using individual prices
     python main.py --community my_mix --day d4      # select community and day
     python main.py --members                        # also print all members' summaries
     python main.py --demo                           # also run the Q3 scenario demonstration
@@ -135,7 +137,7 @@ def save_q2_results(models, results, output, args):
     reference_r = results["R"]["consumer_costs"]
     reference_i = results["I"]["consumer_costs"]
     central_cost = results["C"]["objective_value"]
-    summaries, member_costs, schedules, member_schedules = [], [], [], []
+    summaries, member_costs, schedules, member_schedules, soft_ir_shortfalls = [], [], [], [], []
 
     for label, result in results.items():
         model = models[label]
@@ -161,14 +163,30 @@ def save_q2_results(models, results, output, args):
             "kkt_stationarity_residual": result.get("kkt_stationarity_residual"),
             "kkt_complementarity_residual": result.get("kkt_complementarity_residual"),
             "payment_identity_residual": result.get("payment_identity_residual"),
+            "minimum_ir_shortfall_DKK": result.get("minimum_ir_shortfall_DKK"),
+            "soft_ir_shortfall_incumbent_DKK": result.get("soft_ir_shortfall_incumbent_DKK"),
+            "soft_ir_shortfall_lower_bound_DKK": result.get("soft_ir_shortfall_lower_bound_DKK"),
+            "soft_ir_phase1_status": result.get("soft_ir_phase1_status"),
+            "soft_ir_phase1_runtime_seconds": result.get("soft_ir_phase1_runtime_seconds"),
+            "soft_ir_phase2_runtime_seconds": result.get("soft_ir_phase2_runtime_seconds"),
             "system_cost_check_DKK": result.get("system_cost_check"),
             "day": args.day, "daily_energy_rule": args.daily_energy_rule,
             "price_scope": model.config.get("price_scope", "uniform"),
             "discount": model.discount, "penalty_DKK_per_kWh": model.penalty,
             "cap_factor": model.cap_factor, "IR_reference": args.ir_reference,
-            "price_min": args.price_min, "price_max": args.price_max,
+            "price_min": model.config.get("price_bounds", (args.price_min, args.price_max))[0],
+            "price_max": model.config.get("price_bounds", (args.price_min, args.price_max))[1],
             "time_limit_seconds": args.time_limit, "target_mip_gap": args.mip_gap,
         }
+        benchmarks = model.config.get("benchmark_costs", {})
+        for consumer_id, shortfall in result.get("ir_shortfalls", {}).items():
+            soft_ir_shortfalls.append({
+                "model": label, "consumer_id": consumer_id,
+                "outside_cost_DKK": benchmarks.get(consumer_id),
+                "shortfall_incumbent_DKK": shortfall,
+                "phase1_status": result.get("soft_ir_phase1_status"),
+                "minimum_proven": result.get("minimum_ir_shortfall_DKK") is not None,
+            })
         if solved:
             imports, exports = [], []
             for t in model.T:
@@ -202,6 +220,7 @@ def save_q2_results(models, results, output, args):
                     "I_cost_DKK": reference_i[cid], "gain_vs_R_DKK": gain_r,
                     "gain_vs_I_DKK": gain_i, "gain_vs_best_DKK": gain_best,
                     "internal_payment_DKK": result.get("member_payments", {}).get(cid),
+                    "IR_shortfall_DKK": result.get("ir_shortfalls", {}).get(cid),
                 })
                 for t in model.T:
                     row = {"model": label, "consumer_id": cid,
@@ -226,18 +245,29 @@ def save_q2_results(models, results, output, args):
             )
         summaries.append(summary)
 
-    for filename, rows in (("summary.csv", summaries), ("member_costs.csv", member_costs),
-                           ("schedule.csv", schedules), ("members_schedule.csv", member_schedules)):
+    outputs = (("summary.csv", summaries), ("member_costs.csv", member_costs),
+               ("schedule.csv", schedules), ("members_schedule.csv", member_schedules),
+               ("soft_ir_shortfalls.csv", soft_ir_shortfalls))
+    for filename, rows in outputs:
         with (output / filename).open("w", newline="") as stream:
-            writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+            fields = list(rows[0]) if rows else [
+                "model", "consumer_id", "outside_cost_DKK", "shortfall_incumbent_DKK",
+                "phase1_status", "minimum_proven",
+            ]
+            writer = csv.DictWriter(stream, fieldnames=fields)
             writer.writeheader()
             writer.writerows(rows)
 
 
 def q2_output_directory(args, results_dir=RESULTS_DIR):
-    scope = "individual" if args.variant == "ir" else (args.price_scope or "uniform")
-    suffix = "_individual" if scope == "individual" else ""
-    return args.output_dir or results_dir / args.community / f"Q2_{args.day}_{args.variant}{suffix}"
+    scope = ("individual" if args.variant in {"ir", "soft-ir-individual"} else
+             "uniform" if args.variant == "soft-ir" else (args.price_scope or "uniform"))
+    if args.variant == "soft-ir-individual":
+        variant_folder = "soft-ir_individual"
+    else:
+        suffix = "_individual" if scope == "individual" else ""
+        variant_folder = f"{args.variant}{suffix}"
+    return args.output_dir or results_dir / args.community / f"Q2_{args.day}_{variant_folder}"
 
 
 def run_q2_pricing(data, args, results_dir=RESULTS_DIR):
@@ -247,16 +277,23 @@ def run_q2_pricing(data, args, results_dir=RESULTS_DIR):
         common["discount"] = args.discount
     if args.penalty is not None:
         common["penalty"] = args.penalty
-    variants = ("cap", "bb", "ir") if args.variant == "all" else (args.variant,)
+    # Preserve the requested comparison order: R/I/C, cap, BB, then soft IR
+    # under uniform and individual prices. Hard IR individual pricing is separate.
+    variants = ("cap", "bb", "soft-ir", "soft-ir-individual") if args.variant == "all" else (args.variant,)
     models, results = {}, {}
 
     def configuration(variant):
-        config = dict(common, budget_balance=variant in {"bb", "ir"},
+        price_scope = ("individual" if variant in {"ir", "soft-ir-individual"} else
+                       "uniform" if variant == "soft-ir" or args.variant == "all"
+                       else (args.price_scope or "uniform"))
+        price_min = 0.0 if price_scope == "individual" else args.price_min
+        config = dict(common, budget_balance=variant in {"bb", "soft-ir", "soft-ir-individual", "ir"},
                       individual_rationality=variant == "ir",
-                      price_bounds=(args.price_min, args.price_max),
-                      price_scope="individual" if variant == "ir" else (args.price_scope or "uniform"),
+                      soft_individual_rationality=variant in {"soft-ir", "soft-ir-individual"},
+                      price_bounds=(price_min, args.price_max),
+                      price_scope=price_scope,
                       time_limit=args.time_limit, mip_gap=args.mip_gap)
-        if variant == "ir":
+        if variant in {"ir", "soft-ir", "soft-ir-individual"}:
             references = ("R", "I") if args.ir_reference == "both" else (args.ir_reference,)
             config["benchmark_costs"] = {
                 member.consumer_id: min(results[mode]["consumer_costs"][member.consumer_id]
@@ -265,8 +302,8 @@ def run_q2_pricing(data, args, results_dir=RESULTS_DIR):
             }
         return config
 
-    # Cap/BB export needs no licence-sized optimisation or result files.
-    if args.export_model and args.variant != "ir":
+    # Export the single-model cap/BB/soft-IR formulation without solving.
+    if args.export_model and args.variant not in {"ir", "soft-ir", "soft-ir-individual"}:
         model = EnergyCommunityModel(data, mode="DP", config=configuration(args.variant),
                                      verbose=args.verbose)
         model.build_model()
@@ -281,7 +318,10 @@ def run_q2_pricing(data, args, results_dir=RESULTS_DIR):
     if not args.export_model:
         save_q2_results(models, results, output, args)
     for variant in variants:
-        label = "DP_ir_individual" if variant == "ir" else f"DP_{variant}"
+        label = {"ir": "DP_ir_individual", "soft-ir": "DP_soft_ir_uniform",
+                 "soft-ir-individual": "DP_soft_ir_individual"}.get(
+            variant, f"DP_{variant}"
+        )
         model = EnergyCommunityModel(data, mode="DP", config=configuration(variant),
                                      verbose=args.verbose)
         model.build_model()
@@ -291,14 +331,20 @@ def run_q2_pricing(data, args, results_dir=RESULTS_DIR):
             print(f"Exported model to {args.export_model}")
             return
         models[label] = model
-        if model.config.get("price_scope") == "individual":
+        if model.config.get("price_scope") == "individual" or variant in {"soft-ir", "soft-ir-individual"}:
             supported = model.warm_start_from_central(models["C"])
-            print(f"{label}: central-dispatch pricing start {'found' if supported else 'not found'}")
+            print(f"{label}: central-dispatch start {'found' if supported else 'not found'}")
         results[label] = model.solve()
         # Checkpoint each solve, including infeasible/time-limit runs with no incumbent.
         save_q2_results(models, results, output, args)
         cost = results[label].get("objective_value")
-        cost_text = f"{cost:.6f} DKK" if cost is not None else "no feasible solution found"
+        if cost is not None:
+            cost_text = f"{cost:.6f} DKK"
+        elif results[label].get("soft_ir_shortfall_incumbent_DKK") is not None:
+            cost_text = (f"phase 1 shortfall incumbent {results[label]['soft_ir_shortfall_incumbent_DKK']:.6f} DKK; "
+                         "minimum not proven")
+        else:
+            cost_text = "no feasible solution found"
         print(f"{label}: {cost_text} ({results[label]['status']})")
     print(f"CSV results saved by save_q2_results(): {output}")
     from src.q2_reporting import generate_q2_report
@@ -478,16 +524,18 @@ def main(argv=None) -> None:
     ap.add_argument("--question", type=int, choices=(1, 2, 3), default=1,
                     help="experiment to run (default: 1, the existing Q1 comparison)")
     q2 = ap.add_argument_group("Question 2 options (use with --question 2)")
-    q2.add_argument("--variant", choices=("cap", "bb", "ir", "all"), default="cap")
+    q2.add_argument("--variant", choices=("cap", "bb", "soft-ir", "soft-ir-individual", "ir", "all"), default="cap")
     q2.add_argument("--price-scope", choices=("uniform", "individual"), default=None,
-                    help="cap/BB pricing scope (default: uniform); IR always uses individual prices")
+                    help="cap/BB pricing scope (default: uniform); soft-ir-individual and ir use individual prices")
     q2.add_argument("--ir-reference", choices=("R", "I", "both"), default="both")
     q2.add_argument("--discount", type=float)
     q2.add_argument("--penalty", type=float)
     q2.add_argument("--cap-factor", type=float, default=1.0)
-    q2.add_argument("--price-min", type=float)
+    q2.add_argument("--price-min", type=float,
+                    help="minimum for uniform prices; individual-price models always use a 0 lower bound")
     q2.add_argument("--price-max", type=float)
-    q2.add_argument("--daily-energy-rule", choices=("fixed", "minimum"), default="minimum")
+    q2.add_argument("--daily-energy-rule", choices=("fixed", "minimum"), default="minimum",
+                    help="daily load constraint for Q2 and its R/I/C benchmarks (default: minimum-energy inequality)")
     q2.add_argument("--time-limit", type=float, default=300.0)
     q2.add_argument("--mip-gap", type=float, default=1e-4)
     q2.add_argument("--export-model", type=Path, help="write the DP LP/SOS model without solving")
@@ -521,8 +569,10 @@ def main(argv=None) -> None:
     q3.add_argument("--uncertainty", choices=("profile", "cL"), nargs="+",
                     default=("profile",), help="uncertain preference quantities")
     args = ap.parse_args(argv)
-    if args.variant == "ir" and args.price_scope == "uniform":
-        ap.error("The IR variant now uses individual prices; omit --price-scope or use individual")
+    if args.variant in {"ir", "soft-ir-individual"} and args.price_scope == "uniform":
+        ap.error(f"The {args.variant} variant uses individual prices; omit --price-scope or use individual")
+    if args.variant == "all" and args.price_scope is not None:
+        ap.error("--variant all uses its specified pricing scopes; omit --price-scope")
     if args.report_only:
         if args.question != 2 or args.export_model:
             ap.error("--report-only requires --question 2 and cannot be combined with --export-model")
@@ -531,7 +581,7 @@ def main(argv=None) -> None:
                            args.diagnose_ir, args.community)
         return
     if args.variant == "all" and args.export_model:
-        ap.error("--export-model needs a single variant: cap, bb or ir")
+        ap.error("--export-model needs a single variant")
     if args.question in {2, 3} and args.sensitivity:
         ap.error("--sensitivity runs the Q1 studies; use --question 1 (the default)")
     if args.question == 1 and args.export_model:
