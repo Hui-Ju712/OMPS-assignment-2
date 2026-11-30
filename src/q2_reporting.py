@@ -18,7 +18,7 @@ NUMERIC = ["cost_DKK", "cost_above_C_DKK", "manager_balance_DKK", "peak_import_k
            "soft_ir_shortfall_lower_bound_DKK"]
 COLORS = {"R":"#858b94", "I":"#cc873a", "C":"#202b3b", "DP_cap":"#3279ad",
           "DP_bb":"#39856a", "DP_soft_ir_uniform":"#9272b0",
-          "DP_ir_individual":"#bd5575", "DP_bb_uniform":"#39856a",
+          "DP_soft_ir_individual":"#8a6d3b", "DP_ir_individual":"#bd5575", "DP_bb_uniform":"#39856a",
           "DP_bb_individual":"#39856a", "DP_cap_uniform":"#3279ad",
           "DP_cap_individual":"#3279ad"}
 
@@ -26,7 +26,7 @@ MODEL_ORDER = {
     "R": 0, "I": 1, "C": 2,
     "DP_cap": 3, "DP_cap_uniform": 3, "DP_cap_individual": 3,
     "DP_bb": 4, "DP_bb_uniform": 4, "DP_bb_individual": 4,
-    "DP_soft_ir_uniform": 5, "DP_ir_individual": 6,
+    "DP_soft_ir_uniform": 5, "DP_soft_ir_individual": 6, "DP_ir_individual": 7,
 }
 
 
@@ -34,6 +34,7 @@ def _name(label):
     return {"DP_cap":"DP: cap", "DP_cap_uniform":"DP: cap", "DP_cap_individual":"DP: cap",
             "DP_bb":"DP: +BB", "DP_bb_uniform":"DP: +BB", "DP_bb_individual":"DP: +BB",
             "DP_soft_ir_uniform":"DP: +BB+soft IR\nuniform prices",
+            "DP_soft_ir_individual":"DP: +BB+soft IR\nindividual prices",
             "DP_ir_individual":"DP: +BB+IR\nindividual prices"}.get(label, label)
 
 
@@ -229,8 +230,12 @@ def generate_q2_report(output, comparison_dirs=(), diagnose_ir=False, community=
                      if label in costs.index), None)
     cap_model = next((label for label in ["DP_cap", "DP_cap_uniform", "DP_cap_individual"]
                       if label in costs.index), None)
+    soft_ir_uniform = "DP_soft_ir_uniform" if "DP_soft_ir_uniform" in costs.index else None
+    soft_ir_individual = "DP_soft_ir_individual" if "DP_soft_ir_individual" in costs.index else None
     steps = [(cap_model, "C"), (bb_model, cap_model or "C"),
-             ("DP_soft_ir_uniform", bb_model), ("DP_ir_individual", bb_model)]
+             (soft_ir_uniform, bb_model),
+             (soft_ir_individual, soft_ir_uniform or bb_model),
+             ("DP_ir_individual", soft_ir_individual or bb_model)]
     for step,previous in steps:
         if step is None: continue
         if step not in costs.index:continue
@@ -243,6 +248,10 @@ def generate_q2_report(output, comparison_dirs=(), diagnose_ir=False, community=
             "interpretation":(
                 "Uniform-price soft IR after exact BB; phase 1 minimizes total shortfall, phase 2 minimizes cost at that minimum"
                 if step == "DP_soft_ir_uniform" and known else
+                "Individual-price soft IR after uniform-price soft IR; difference reflects the added price-scope freedom"
+                if step == "DP_soft_ir_individual" and known else
+                "Hard IR after individual-price soft IR; compare when the soft-IR minimum is zero"
+                if step == "DP_ir_individual" and previous == "DP_soft_ir_individual" and known else
                 "Joint change: add IR and use individual prices; not an isolated cost of IR"
                 if step == "DP_ir_individual" and previous in costs.index and
                    s.set_index("model").loc[step,"price_scope"] != s.set_index("model").loc[previous,"price_scope"]
