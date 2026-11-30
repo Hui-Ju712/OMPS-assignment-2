@@ -326,10 +326,14 @@ def _q2_uniform_point(com_data, config, time_limit, hard_ir):
     results = {mode: _solve_model(com_data, mode, config)[1] for mode in ("R", "I", "C")}
     outside = {cid: min(results["R"]["consumer_costs"][cid], results["I"]["consumer_costs"][cid])
                for cid in results["R"]["consumer_costs"]}
-    room = sum(outside.values()) - results["C"]["objective_value"]
     dp = {**config, "price_scope": "uniform", "time_limit": time_limit}
     _, results["DP_cap"] = _solve_model(com_data, "DP", dp)
     bb_model, results["DP_bb"] = _solve_model(com_data, "DP", {**dp, "budget_balance": True})
+    # Room for compensation, against the cost of DP^BB (budget balance can cost a little).
+    # If DP^BB has no solution, C's cost is used: C is never more expensive than DP^BB,
+    # so a negative room against C remains a valid proof that IR cannot hold.
+    room_reference = "DP_bb" if results["DP_bb"].get("objective_value") is not None else "C"
+    room = sum(outside.values()) - results[room_reference]["objective_value"]
     results["DP_ir"] = None
     if hard_ir:
         _, results["DP_ir"] = _solve_model(com_data, "DP", {
@@ -354,6 +358,7 @@ def _q2_uniform_point(com_data, config, time_limit, hard_ir):
         "beta": config["discount"], "cap_factor": config["cap_factor"],
         "R_cost_DKK": results["R"]["objective_value"], "I_cost_DKK": results["I"]["objective_value"],
         "C_cost_DKK": central, "sum_outside_DKK": sum(outside.values()), "room_DKK": room,
+        "room_reference": room_reference,
         "status_cap": _short_status(results["DP_cap"]), "status_bb": _short_status(results["DP_bb"]),
         "status_ir_hard": _short_status(results["DP_ir"]),
         "cost_above_C_cap_DKK": above_c(results["DP_cap"]), "cost_above_C_bb_DKK": above_c(results["DP_bb"]),
@@ -378,7 +383,7 @@ def _plot_room_and_shortfall(rows, base_beta, save_to):
         ax.axhline(0, color="black", linewidth=1, linestyle="--")
         ax.fill_between(x, room, 0, where=[v < 0 for v in room], color="grey", alpha=0.2,
                         interpolate=True, label="Ω < 0: BB+IR impossible for any pricing")
-        ax.plot(x, room, marker="s", color=ROOM_COLOR, label="Room Ω = Σ min(R, I) − C")
+        ax.plot(x, room, marker="s", color=ROOM_COLOR, label="Room Ω = Σ min(R, I) − cost of DP^BB")
         known = [(r[key], r["ir_shortfall_fixed_dispatch_DKK"]) for r in points
                  if r["ir_shortfall_fixed_dispatch_DKK"] is not None]
         if known:
