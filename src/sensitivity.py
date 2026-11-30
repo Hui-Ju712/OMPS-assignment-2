@@ -369,7 +369,7 @@ def _plot_room_and_shortfall(rows, base_beta, save_to):
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
     slices = [
         (axes[0], "beta", [r for r in rows if r["cap_factor"] == 1.0], "Discount β (cap at base)"),
-        (axes[1], "cap_factor", [r for r in rows if r["beta"] == base_beta], f"Cap factor (× base cap, β = {base_beta:g})"),
+        (axes[1], "cap_factor", [r for r in rows if r["beta"] == base_beta], f"Cap factor f (× base cap, β = {base_beta:g})"),
     ]
     for ax, key, points, xlabel in slices:
         points = sorted(points, key=lambda r: r[key])
@@ -377,28 +377,28 @@ def _plot_room_and_shortfall(rows, base_beta, save_to):
         room = [r["room_DKK"] for r in points]
         ax.axhline(0, color="black", linewidth=1, linestyle="--")
         ax.fill_between(x, room, 0, where=[v < 0 for v in room], color="grey", alpha=0.2,
-                        interpolate=True, label="Δ < 0: IR impossible for any pricing")
-        ax.plot(x, room, marker="s", color=ROOM_COLOR, label="Room Δ = Σ min(R, I) − C")
+                        interpolate=True, label="Ω < 0: BB+IR impossible for any pricing")
+        ax.plot(x, room, marker="s", color=ROOM_COLOR, label="Room Ω = Σ min(R, I) − C")
         known = [(r[key], r["ir_shortfall_fixed_dispatch_DKK"]) for r in points
                  if r["ir_shortfall_fixed_dispatch_DKK"] is not None]
         if known:
             ax.plot(*zip(*known), marker="o", color=SHORTFALL_COLOR,
-                    label="Min. IR shortfall, uniform prices (fixed dispatch)")
+                    label="BB+IR shortfall S, uniform prices (fixed dispatch)")
         for r in points:
             if r["ir_verdict"] == "uniform IR feasible":
-                ax.annotate("uniform IR\nfeasible", (r[key], 0), xytext=(0, 18), textcoords="offset points",
+                ax.annotate("uniform BB+IR\nfeasible", (r[key], 0), xytext=(0, 18), textcoords="offset points",
                             ha="center", fontsize=8, arrowprops={"arrowstyle": "-", "lw": 0.8})
         ax.set_xlabel(xlabel)
         ax.set_title("Discount" if key == "beta" else "Cap")
         ax.grid(alpha=0.3)
     axes[0].set_ylabel("DKK per day")
     axes[0].legend(fontsize=8, loc="upper left")
-    fig.suptitle("Δ > 0 is needed, but only a loose cap lets a uniform price share it")
+    fig.suptitle("Ω > 0 is needed, but only a loose cap lets a uniform price share it")
     plt.close(_finish(fig, save_to))
 
 
 def _plot_shortfall_heatmap(rows, save_to):
-    """β × cap map of the uniform-price IR shortfall; Δ < 0 cells marked impossible."""
+    """β × cap map of the uniform-price BB+IR shortfall; Ω < 0 cells marked impossible."""
     grid = np.full((len(Q2_BETAS), len(Q2_CAP_FACTORS)), np.nan)
     fig, ax = plt.subplots(figsize=(7.5, 4.5))
     for r in rows:
@@ -406,7 +406,7 @@ def _plot_shortfall_heatmap(rows, save_to):
         shortfall = r["ir_shortfall_fixed_dispatch_DKK"]
         if r["ir_verdict"] == "impossible for any pricing":
             ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1, facecolor="#e8e8e8", hatch="///", edgecolor="#9a9a9a"))
-            text = "Δ<0"
+            text = "Ω<0"
         elif r["ir_verdict"] == "uniform IR feasible":
             grid[i, j], text = 0.0, "feasible"
         elif shortfall is not None:
@@ -418,10 +418,10 @@ def _plot_shortfall_heatmap(rows, save_to):
     image = ax.imshow(np.ma.masked_invalid(grid), cmap="viridis", vmin=0, aspect="auto")
     ax.set_xticks(range(len(Q2_CAP_FACTORS)), [f"{f:g}" for f in Q2_CAP_FACTORS])
     ax.set_yticks(range(len(Q2_BETAS)), [f"{b:g}" for b in Q2_BETAS])
-    ax.set_xlabel("Cap factor (× base cap)")
+    ax.set_xlabel("Cap factor f (× base cap)")
     ax.set_ylabel("Discount β")
-    fig.colorbar(image, ax=ax, label="Min. IR shortfall with uniform prices (DKK)")
-    ax.set_title("Where can one uniform price satisfy IR?  (hatched: Δ < 0, impossible for any pricing)", fontsize=10)
+    fig.colorbar(image, ax=ax, label="BB+IR shortfall S with uniform prices (DKK)")
+    ax.set_title("Where can one uniform price meet BB+IR?  (hatched: Ω < 0, impossible for any pricing)", fontsize=10)
     plt.close(_finish(fig, save_to))
 
 
@@ -429,10 +429,10 @@ def _write_latex_table(rows, base_beta, save_to):
     """The two one-at-a-time slices as a LaTeX table: feasibility, efficiency cost, shortfall, blockers."""
     fmt = lambda v: "--" if v is None else f"{0.0 if abs(v) < 0.005 else v:.2f}"
     lines = [r"\begin{tabular}{llrlllrrl}", r"\toprule",
-             r"Sweep & Value & $\Delta$ (DKK) & cap & +BB & +BB+IR & Eff. cost (DKK) & Shortfall (DKK) & Blocking members \\",
+             r"Sweep & Value & $\Omega$ (DKK) & cap & +BB & +BB+IR & Eff. cost (DKK) & $S$ (DKK) & Blocking members \\",
              r"\midrule"]
     slices = [("$\\beta^{DSO}$", "beta", [r for r in rows if r["cap_factor"] == 1.0]),
-              ("$\\phi$", "cap_factor", [r for r in rows if r["beta"] == base_beta])]
+              ("$f$", "cap_factor", [r for r in rows if r["beta"] == base_beta])]
     for name, key, points in slices:
         for r in sorted(points, key=lambda r: r[key]):
             costs = [r[k] for k in ("cost_above_C_cap_DKK", "cost_above_C_bb_DKK", "cost_above_C_ir_DKK") if r[k] is not None]
@@ -466,7 +466,7 @@ def run_q2_uniform_sensitivity(com_data: CommunityData, out_dir: Path, time_limi
             on_slice = cap_factor == 1.0 or beta == base_beta
             row = _q2_uniform_point(com_data, config, time_limit, hard_ir=on_slice)
             rows.append(row)
-            print(f"β={beta:<4g} cap={cap_factor:<4g} Δ={row['room_DKK']:+8.2f}  BB={row['status_bb']:<10} "
+            print(f"β={beta:<4g} f={cap_factor:<4g} Ω={row['room_DKK']:+8.2f}  BB={row['status_bb']:<10} "
                   f"IR={row['status_ir_hard']:<10} shortfall={fmt_or_dash(row['ir_shortfall_fixed_dispatch_DKK'])}"
                   f"  -> {row['ir_verdict']}", flush=True)
 
