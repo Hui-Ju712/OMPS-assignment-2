@@ -4,10 +4,9 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from gurobipy import GRB
 
 from src.data_loader import CommunityData
-from src.model import DEVICE_KEYS, EnergyCommunityModel
+from src.model import EnergyCommunityModel
 from src.plotting import _finish, plot_sensitivity
 
 REFERENCE_COST_TOLERANCE_DKK = 0.02
@@ -282,11 +281,19 @@ def run_sensitivity_study(
 
 # ---------------------------------------------------------------------------
 # Question 2: can a uniform price meet BB and IR? Sweep over discount x cap.
+# BB+IR is assessed with the soft-IR variant of DP (src/model.py): budget balance
+# hard, one IR shortfall per member, dispatch free; phase 1 minimises the total
+# shortfall, phase 2 the community cost at that minimum.
 # ---------------------------------------------------------------------------
 Q2_BETAS = [0.0, 0.25, 0.5, 0.75, 1.0]
 Q2_CAP_FACTORS = [0.6, 0.8, 1.0, 1.5, 2.0, 3.0]
 Q2_TOLERANCE_DKK = 1e-3
 ROOM_COLOR, SHORTFALL_COLOR = "tab:green", "tab:red"  # matplotlib defaults, as in the Q1 sensitivity plots
+IMPOSSIBLE = "impossible for any pricing"         # room < 0
+FEASIBLE = "uniform BB+IR feasible"               # soft-IR found a zero-shortfall solution
+PROVEN_INFEASIBLE = "uniform BB+IR infeasible"    # soft-IR lower bound > 0
+UNPROVEN = "uniform BB+IR not found, unproven"     # shortfall > 0 found, lower bound 0
+UNRESOLVED = "unresolved"                         # soft-IR found no solution (feedback 1.4: not infeasible)
 
 
 def _short_status(result):
@@ -298,79 +305,62 @@ def _short_status(result):
     return "infeasible" if "Infeasible" in result["status"] else "time limit"
 
 
-def _ir_shortfall_fixed_dispatch(com_data, dp_config, bb_model, outside):
-    """Fix the uniform DP+BB dispatch and minimise the total IR shortfall over uniform prices.
-
-    With the dispatch fixed every complementarity pair is decided, so this is an LP:
-    0 proves uniform IR feasible; a positive value proves it infeasible for this dispatch.
-    """
-    model = EnergyCommunityModel(com_data, mode="DP", config=dp_config)
-    model.build_model()
-    for key in (*DEVICE_KEYS, "P_imp", "P_exp", "P_below", "P_exc"):
-        for index, variable in model.var[key].items():
-            variable.LB = variable.UB = bb_model.var[key][index].X
-    shortfall = model.m.addVars(len(model.members), lb=0.0, name="ir_shortfall")
-    for i, member in enumerate(model.members):
-        model.m.addConstr(model.member_total_cost[i] <= outside[member.consumer_id] + shortfall[i])
-    model.m.setObjective(shortfall.sum(), GRB.MINIMIZE)
-    model.m.optimize()
-    if model.m.Status != GRB.OPTIMAL:
-        return None, {}
-    blockers = {member.consumer_id: shortfall[i].X for i, member in enumerate(model.members)
-                if shortfall[i].X > Q2_TOLERANCE_DKK}
-    return model.m.ObjVal, blockers
-
-
-def _q2_uniform_point(com_data, config, time_limit, hard_ir):
-    """One contract: R, I, C, uniform DP cap and +BB, the fixed-dispatch IR check, optionally hard IR."""
-    results = {mode: _solve_model(com_data, mode, config)[1] for mode in ("R", "I", "C")}
+def _q2_uniform_point(com_data, config, time_limit):
+    """One contract: R, I, C, then uniform DP cap, +BB and soft BB+IR."""
+    models, results = {}, {}
+    for mode in ("R", "I", "C"):
+        models[mode], results[mode] = _solve_model(com_data, mode, config)
     outside = {cid: min(results["R"]["consumer_costs"][cid], results["I"]["consumer_costs"][cid])
                for cid in results["R"]["consumer_costs"]}
     dp = {**config, "price_scope": "uniform", "time_limit": time_limit}
     _, results["DP_cap"] = _solve_model(com_data, "DP", dp)
-    bb_model, results["DP_bb"] = _solve_model(com_data, "DP", {**dp, "budget_balance": True})
+    _, results["DP_bb"] = _solve_model(com_data, "DP", {**dp, "budget_balance": True})
     # Room for compensation, against the cost of DP^BB (budget balance can cost a little).
     # If DP^BB has no solution, C's cost is used: C is never more expensive than DP^BB,
     # so a negative room against C remains a valid proof that IR cannot hold.
     room_reference = "DP_bb" if results["DP_bb"].get("objective_value") is not None else "C"
     room = sum(outside.values()) - results[room_reference]["objective_value"]
-    results["DP_ir"] = None
-    if hard_ir:
-        _, results["DP_ir"] = _solve_model(com_data, "DP", {
-            **dp, "budget_balance": True, "individual_rationality": True, "benchmark_costs": outside})
-    shortfall, blockers = (None, {})
-    if results["DP_bb"].get("objective_value") is not None:
-        shortfall, blockers = _ir_shortfall_fixed_dispatch(
-            com_data, {**dp, "budget_balance": True}, bb_model, outside)
+
+    soft = EnergyCommunityModel(com_data, mode="DP", config={
+        **dp, "budget_balance": True, "soft_individual_rationality": True, "benchmark_costs": outside})
+    soft.build_model()
+    soft.warm_start_from_central(models["C"])  # MIP start, as in main.py's soft-ir run
+    results["DP_soft_ir"] = soft = soft.solve()
+    shortfall = soft.get("soft_ir_shortfall_incumbent_DKK")    # best total shortfall found
+    bound = soft.get("soft_ir_shortfall_lower_bound_DKK")       # proven lower bound
+    blockers = {cid: value for cid, value in soft.get("ir_shortfalls", {}).items()
+                if value > Q2_TOLERANCE_DKK}
 
     if room < -Q2_TOLERANCE_DKK:
-        verdict = "impossible for any pricing"
-    elif (results["DP_ir"] or {}).get("objective_value") is not None or (
-            shortfall is not None and shortfall <= Q2_TOLERANCE_DKK):
-        verdict = "uniform IR feasible"
+        verdict = IMPOSSIBLE
+    elif shortfall is not None and shortfall <= Q2_TOLERANCE_DKK:
+        verdict = FEASIBLE
+    elif bound is not None and bound > Q2_TOLERANCE_DKK:
+        verdict = PROVEN_INFEASIBLE
     elif shortfall is not None:
-        verdict = "uniform IR fails at C-cost dispatch"
+        verdict = UNPROVEN
     else:
-        verdict = "undetermined"
+        verdict = UNRESOLVED
     central = results["C"]["objective_value"]
-    above_c = lambda r: (r["objective_value"] - central) if r and r.get("objective_value") is not None else None
+    above_c = lambda r: (r["objective_value"] - central) if r.get("objective_value") is not None else None
     return {
         "beta": config["discount"], "cap_factor": config["cap_factor"],
         "R_cost_DKK": results["R"]["objective_value"], "I_cost_DKK": results["I"]["objective_value"],
         "C_cost_DKK": central, "sum_outside_DKK": sum(outside.values()), "room_DKK": room,
         "room_reference": room_reference,
         "status_cap": _short_status(results["DP_cap"]), "status_bb": _short_status(results["DP_bb"]),
-        "status_ir_hard": _short_status(results["DP_ir"]),
+        "status_soft_ir": ("optimal" if soft.get("minimum_ir_shortfall_DKK") is not None
+                           else "time limit" if shortfall is not None else "unresolved"),
         "cost_above_C_cap_DKK": above_c(results["DP_cap"]), "cost_above_C_bb_DKK": above_c(results["DP_bb"]),
-        "cost_above_C_ir_DKK": above_c(results["DP_ir"]),
-        "ir_shortfall_fixed_dispatch_DKK": shortfall,
+        "cost_above_C_soft_ir_DKK": above_c(soft),
+        "ir_shortfall_DKK": shortfall, "ir_shortfall_bound_DKK": bound,
         "blockers": " ".join(f"{cid}:{value:.2f}" for cid, value in blockers.items()),
-        "ir_verdict": verdict,
+        "ir_verdict": verdict, "soft_ir_runtime_seconds": soft.get("runtime_seconds"),
     }
 
 
 def _plot_room_and_shortfall(rows, base_beta, save_to):
-    """Line plot over each parameter: room for compensation vs uniform-price IR shortfall."""
+    """Line plot over each parameter: room for compensation vs uniform-price BB+IR shortfall."""
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
     slices = [
         (axes[0], "beta", [r for r in rows if r["cap_factor"] == 1.0], "Discount β (cap at base)"),
@@ -384,13 +374,12 @@ def _plot_room_and_shortfall(rows, base_beta, save_to):
         ax.fill_between(x, room, 0, where=[v < 0 for v in room], color="grey", alpha=0.2,
                         interpolate=True, label="Ω < 0: BB+IR impossible for any pricing")
         ax.plot(x, room, marker="s", color=ROOM_COLOR, label="Room Ω = Σ min(R, I) − cost of DP^BB")
-        known = [(r[key], r["ir_shortfall_fixed_dispatch_DKK"]) for r in points
-                 if r["ir_shortfall_fixed_dispatch_DKK"] is not None]
+        known = [(r[key], r["ir_shortfall_DKK"]) for r in points if r["ir_shortfall_DKK"] is not None]
         if known:
             ax.plot(*zip(*known), marker="o", color=SHORTFALL_COLOR,
-                    label="BB+IR shortfall S, uniform prices (fixed dispatch)")
+                    label="BB+IR shortfall S, uniform prices (soft-IR)")
         for r in points:
-            if r["ir_verdict"] == "uniform IR feasible":
+            if r["ir_verdict"] == FEASIBLE:
                 ax.annotate("uniform BB+IR\nfeasible", (r[key], 0), xytext=(0, 18), textcoords="offset points",
                             ha="center", fontsize=8, arrowprops={"arrowstyle": "-", "lw": 0.8})
         ax.set_xlabel(xlabel)
@@ -408,16 +397,17 @@ def _plot_shortfall_heatmap(rows, save_to):
     fig, ax = plt.subplots(figsize=(7.5, 4.5))
     for r in rows:
         i, j = Q2_BETAS.index(r["beta"]), Q2_CAP_FACTORS.index(r["cap_factor"])
-        shortfall = r["ir_shortfall_fixed_dispatch_DKK"]
-        if r["ir_verdict"] == "impossible for any pricing":
+        shortfall = r["ir_shortfall_DKK"]
+        if r["ir_verdict"] == IMPOSSIBLE:
             ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1, facecolor="#e8e8e8", hatch="///", edgecolor="#9a9a9a"))
             text = "Ω<0"
-        elif r["ir_verdict"] == "uniform IR feasible":
+        elif r["ir_verdict"] == FEASIBLE:
             grid[i, j], text = 0.0, "feasible"
         elif shortfall is not None:
-            grid[i, j], text = shortfall, f"{shortfall:.1f}"
+            grid[i, j] = shortfall
+            text = f"{shortfall:.1f}" + ("*" if r["ir_verdict"] == PROVEN_INFEASIBLE else "")
         else:
-            text = "?"
+            text = "unresolved"
         ax.text(j, i, text, ha="center", va="center", fontsize=8,
                 color="white" if not np.isnan(grid[i, j]) and grid[i, j] < 50 else "black")
     image = ax.imshow(np.ma.masked_invalid(grid), cmap="viridis", vmin=0, aspect="auto")
@@ -426,27 +416,31 @@ def _plot_shortfall_heatmap(rows, save_to):
     ax.set_xlabel("Cap factor f (× base cap)")
     ax.set_ylabel("Discount β")
     fig.colorbar(image, ax=ax, label="BB+IR shortfall S with uniform prices (DKK)")
-    ax.set_title("Where can one uniform price meet BB+IR?  (hatched: Ω < 0, impossible for any pricing)", fontsize=10)
+    ax.set_title("Where can one uniform price meet BB+IR?  (hatched: Ω < 0, impossible for any pricing;\n"
+                 "* infeasibility proven; other values: best shortfall found)", fontsize=9)
     plt.close(_finish(fig, save_to))
 
 
 def _write_latex_table(rows, base_beta, save_to):
     """The two one-at-a-time slices as a LaTeX table: feasibility, efficiency cost, shortfall, blockers."""
     fmt = lambda v: "--" if v is None else f"{0.0 if abs(v) < 0.005 else v:.2f}"
-    lines = [r"\begin{tabular}{llrlllrrl}", r"\toprule",
-             r"Sweep & Value & $\Omega$ (DKK) & cap & +BB & +BB+IR & Eff. cost (DKK) & $S$ (DKK) & Blocking members \\",
+    label = {IMPOSSIBLE: "impossible", FEASIBLE: "feasible", PROVEN_INFEASIBLE: "infeasible",
+             UNPROVEN: "unproven", UNRESOLVED: "unresolved"}
+    lines = [r"\begin{tabular}{llrlllrrrl}", r"\toprule",
+             r"Sweep & Value & $\Omega$ (DKK) & cap & +BB & +BB+IR & Eff. cost (DKK) & $S$ (DKK) "
+             r"& Bound on $S$ (DKK) & Blocking members \\",
              r"\midrule"]
     slices = [("$\\beta^{DSO}$", "beta", [r for r in rows if r["cap_factor"] == 1.0]),
               ("$f$", "cap_factor", [r for r in rows if r["beta"] == base_beta])]
     for name, key, points in slices:
         for r in sorted(points, key=lambda r: r[key]):
-            costs = [r[k] for k in ("cost_above_C_cap_DKK", "cost_above_C_bb_DKK", "cost_above_C_ir_DKK") if r[k] is not None]
-            ir = "impossible" if r["ir_verdict"] == "impossible for any pricing" else (
-                "feasible" if r["ir_verdict"] == "uniform IR feasible" else r["status_ir_hard"])
+            costs = [r[k] for k in ("cost_above_C_cap_DKK", "cost_above_C_bb_DKK", "cost_above_C_soft_ir_DKK")
+                     if r[k] is not None]
             blockers = ", ".join(b.split(":")[0] for b in r["blockers"].split()) or "--"
             lines.append(f"{name} & {r[key]:g} & {fmt(r['room_DKK'])} & {r['status_cap']} & {r['status_bb']} & "
-                         f"{ir} & {fmt(max(costs) if costs else None)} & "
-                         f"{fmt(r['ir_shortfall_fixed_dispatch_DKK'])} & {blockers.replace('_', chr(92) + '_')} \\\\")
+                         f"{label[r['ir_verdict']]} & {fmt(max(costs) if costs else None)} & "
+                         f"{fmt(r['ir_shortfall_DKK'])} & {fmt(r['ir_shortfall_bound_DKK'])} & "
+                         f"{blockers.replace('_', chr(92) + '_')} \\\\")
         lines.append(r"\midrule")
     lines[-1] = r"\bottomrule"
     lines.append(r"\end{tabular}")
@@ -455,11 +449,7 @@ def _write_latex_table(rows, base_beta, save_to):
 
 def run_q2_uniform_sensitivity(com_data: CommunityData, out_dir: Path, time_limit: float = 60.0,
                                daily_energy_rule: str = "minimum") -> None:
-    """Q2 sensitivity: every DP step with uniform prices over a discount x cap grid.
-
-    Hard IR is solved only on the two one-at-a-time slices (base cap, base β); the
-    fixed-dispatch IR check runs on every grid point.
-    """
+    """Q2 sensitivity: uniform-price cap, +BB and soft BB+IR over a discount x cap grid."""
     out_dir.mkdir(parents=True, exist_ok=True)
     contract = com_data.contract
     base_beta = contract.tariff_discount_ratio
@@ -468,11 +458,11 @@ def run_q2_uniform_sensitivity(com_data: CommunityData, out_dir: Path, time_limi
         for cap_factor in Q2_CAP_FACTORS:
             config = {"discount": beta, "penalty": contract.penalty_DKK_per_kWh,
                       "cap_factor": cap_factor, "daily_energy_rule": daily_energy_rule}
-            on_slice = cap_factor == 1.0 or beta == base_beta
-            row = _q2_uniform_point(com_data, config, time_limit, hard_ir=on_slice)
+            row = _q2_uniform_point(com_data, config, time_limit)
             rows.append(row)
+            show = lambda v: "--" if v is None else f"{v:.2f}"
             print(f"β={beta:<4g} f={cap_factor:<4g} Ω={row['room_DKK']:+8.2f}  BB={row['status_bb']:<10} "
-                  f"IR={row['status_ir_hard']:<10} shortfall={fmt_or_dash(row['ir_shortfall_fixed_dispatch_DKK'])}"
+                  f"S={show(row['ir_shortfall_DKK'])} (bound {show(row['ir_shortfall_bound_DKK'])})"
                   f"  -> {row['ir_verdict']}", flush=True)
 
     csv_path = out_dir / "Q2_uniform_sensitivity.csv"
@@ -484,7 +474,3 @@ def run_q2_uniform_sensitivity(com_data: CommunityData, out_dir: Path, time_limi
     _plot_room_and_shortfall(rows, base_beta, out_dir / "Q2_uniform_room_shortfall.png")
     _plot_shortfall_heatmap(rows, out_dir / "Q2_uniform_shortfall_heatmap.png")
     print(f"Q2 uniform-price sensitivity saved to {out_dir}")
-
-
-def fmt_or_dash(value):
-    return "--" if value is None else f"{value:.2f}"
