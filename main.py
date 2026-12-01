@@ -33,7 +33,6 @@
     #   --uncertainty profile cL        include disutility cL uncertainty alongside load profile (default: profile)
     #   --oos-seed 43 --n-oos 100       override out-of-sample seed (default: seed + 1) and OOS sample count
     #   --time-limit 240 --mip-gap 1e-4 set Gurobi solver time limit (s) and relative MIP gap
-    #   --price-min 0.0 --price-max 20  set internal price bounds (default: [0.0, None])
     #   --daily-energy-rule minimum     daily energy constraint: minimum (>= E_min, default) or fixed (== E_min)
 """
 from __future__ import annotations

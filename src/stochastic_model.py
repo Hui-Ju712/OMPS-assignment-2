@@ -208,8 +208,9 @@ class StochasticPricingModel:
         self.m.Params.OutputFlag = 1 if verbose else 0
         self.m.Params.TimeLimit = float(self.config.get("time_limit", 300.0))
         self.m.Params.MIPGap = float(self.config.get("mip_gap", 1e-4))
+        self.m.Params.MIPFocus = 1
+        self.m.Params.Heuristics = 0.25
         if self.objective_type == "cvar" and self.cvar_weight >= 0.75:
-            self.m.Params.MIPFocus = 1
             self.m.Params.Heuristics = 0.25
         self.var: dict[str, Any] = {"scenario": {}}
         self.con: dict[str, Any] = {"scenario": {}}
