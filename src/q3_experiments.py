@@ -36,7 +36,7 @@ DEFAULTS = {
 }
 STUDY1_N = (1, 2, 3, 5, 8, 10)
 STUDY2A_WEIGHTS = (0.0, 0.25, 0.50, 0.75, 1.0)
-STUDY2B_EPSILONS = (0.0, 0.2, 0.4, 1.0)
+STUDY2B_EPSILONS = (0.0, 0.2, 0.4, 0.6, 1.0)
 RESIDUAL_KEYS = (
     "kkt_primal_residual", "kkt_stationarity_residual",
     "kkt_complementarity_residual", "payment_identity_residual",
@@ -93,8 +93,14 @@ def _compact_oos(evaluation: dict) -> tuple[dict, list[dict]]:
         "scenario_id": row["scenario_id"],
         "probability": row["probability"],
         "community_cost_DKK": float(row["community_cost_DKK"]),
+        "external_grid_DKK": float(row["external_grid_cost_DKK"]),
+        "operating_cost_DKK": float(row["total_operating_cost_DKK"]),
         "budget_balance_DKK": float(row["budget_balance_DKK"]),
         "exceedance_kWh": float(row["exceedance_kWh"]),
+        "disutility_DKK": float(sum(
+            member["disutility_DKK"] for member in row["members"].values())),
+        "pv_cost_DKK": float(sum(
+            member["pv_cost_DKK"] for member in row["members"].values())),
     } for row in evaluation["scenarios"]]
     metrics = {
         "oos_mean_DKK": float(costs["mean"]),
@@ -111,6 +117,61 @@ def _compact_oos(evaluation: dict) -> tuple[dict, list[dict]]:
         "oos_ir_scenario_rate": float(ir["scenario_violation_frequency"]),
     }
     return metrics, scenarios
+
+
+def _objective_component_frame(component_samples: dict, penalty: float) -> pd.DataFrame:
+    """Summarize objective components from the flagship report's shared scenarios."""
+    components = (
+        "total_cost_DKK", "external_grid_DKK", "operating_cost_DKK",
+        "disutility_DKK", "pv_cost_DKK", "cap_penalty_DKK", "exceedance_kWh",
+    )
+    rows = []
+    for model, scopes in component_samples.items():
+        for scope in ("IS", "OOS"):
+            values_by_component = {component: [] for component in components}
+            for sample in scopes.get(scope, []):
+                total = float(sample["community_cost_DKK"])
+                external_value = sample.get("external_grid_DKK")
+                if external_value is None:
+                    external_value = sample["external_grid_cost_DKK"]
+                external = float(external_value)
+                if "exceedance_kWh" in sample:
+                    exceedance = float(sample["exceedance_kWh"])
+                else:
+                    exceedance = float(sum(sample.get("exceedance_kW", [])))
+                values = {
+                    "total_cost_DKK": total,
+                    "external_grid_DKK": external,
+                    "operating_cost_DKK": float(sample.get(
+                        "operating_cost_DKK",
+                        sample.get("total_operating_cost_DKK", total - external))),
+                    "cap_penalty_DKK": penalty * exceedance,
+                    "exceedance_kWh": exceedance,
+                }
+                if scope == "OOS":
+                    values["disutility_DKK"] = float(sample["disutility_DKK"])
+                    values["pv_cost_DKK"] = float(sample["pv_cost_DKK"])
+                for component, value in values.items():
+                    values_by_component[component].append(value)
+
+            for component, values in values_by_component.items():
+                if not values:
+                    continue
+                ordered = sorted(values)
+                tail_count = max(1, math.ceil(0.05 * len(values)))
+                rows.append({
+                    "model": model, "scope": scope, "component": component,
+                    "mean": float(np.mean(values)),
+                    "std": float(np.std(values, ddof=0)),
+                    "min": min(values),
+                    "p50": float(np.percentile(values, 50)),
+                    "p95": float(np.percentile(values, 95)),
+                    "cvar95": float(np.mean(ordered[-tail_count:])),
+                    "max": max(values),
+                })
+    return pd.DataFrame(rows, columns=(
+        "model", "scope", "component", "mean", "std", "min", "p50",
+        "p95", "cvar95", "max"))
 
 
 def _record_result(model_result: dict, oos_eval: dict, run_parameters: dict) -> dict:
@@ -695,7 +756,7 @@ def run_study2b_cc(ctx: dict) -> pd.DataFrame:
 
 
 def run_q3_flagship_report(ctx: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Build the four-model comparison and optimistic/independent tie-break check."""
+    """Build flagship comparison, tie-break check, and objective components."""
     records = [
         ("DP_det", _expected_record(ctx)),
         ("SDP_E", _expected_sdp_record(ctx, 5)),
@@ -710,6 +771,7 @@ def run_q3_flagship_report(ctx: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
     ]
     comparison_rows = []
     tie_rows = []
+    component_samples = {}
     for label, record in records:
         comparison_metrics = {
             key: record.get(key) for key in (
@@ -738,6 +800,20 @@ def run_q3_flagship_report(ctx: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
                 "oos_cvar95_DKK": independent_metrics["oos_cvar95_DKK"],
                 "oos_cap_rate": independent_metrics["oos_cap_rate"],
             }
+            component_oos = record.get("oos_scenarios", [])
+            required_component_fields = {
+                "external_grid_DKK", "operating_cost_DKK", "disutility_DKK", "pv_cost_DKK",
+            }
+            if not component_oos or any(
+                    not required_component_fields.issubset(sample)
+                    for sample in component_oos):
+                optimistic_evaluation = evaluate_prices_on_scenarios(
+                    record["prices_x_it"], ctx["oos"], ctx["data"], ctx["config"],
+                    tie_breaking="optimistic")
+                _, component_oos = _compact_oos(optimistic_evaluation)
+            component_samples[label] = {
+                "IS": record.get("in_sample", []), "OOS": component_oos,
+            }
         tie_rows.append({"model": label,
                          "optimistic_oos_mean_DKK": record.get("oos_mean_DKK"),
                          "independent_oos_mean_DKK": independent_metrics["oos_mean_DKK"],
@@ -750,6 +826,25 @@ def run_q3_flagship_report(ctx: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
     tie_check = _table(tie_rows, "Q3 tie-breaking check: optimistic vs independent")
     _export(comparison, ctx["output_root"] / "q3_flagship_comparison.csv")
     _export(tie_check, ctx["output_root"] / "q3_tie_breaking_check.csv")
+    component_frame = _objective_component_frame(
+        component_samples,
+        penalty=float(ctx["config"].get(
+            "penalty", ctx["data"].contract.penalty_DKK_per_kWh)),
+    )
+    for label, record in records:
+        if record.get("oos_mean_DKK") is None:
+            continue
+        total_rows = component_frame[
+            (component_frame["model"] == label)
+            & (component_frame["scope"] == "OOS")
+            & (component_frame["component"] == "total_cost_DKK")
+        ]
+        if total_rows.empty or not math.isclose(
+                float(total_rows.iloc[0]["mean"]), float(record["oos_mean_DKK"]),
+                rel_tol=0.0, abs_tol=1e-8):
+            raise RuntimeError(
+                f"{label} objective-component OOS mean does not match flagship comparison")
+    _export(component_frame, ctx["output_root"] / "q3_objective_components.csv")
 
     labels = [label for label, _ in records]
     fig, (left, right) = plt.subplots(1, 2, figsize=(12.5, 5.0))
