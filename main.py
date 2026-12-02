@@ -621,10 +621,12 @@ def main(argv=None) -> None:
     elif args.question == 2:
         run_q2_pricing(com, args, RESULTS_DIR)
     if args.sensitivity and args.question == 1:
-        sensitivity_dir = RESULTS_DIR / "base_sensitivity"
+        sensitivity_dir = RESULTS_DIR / args.community / "Q1_sensitivity"
         sensitivity_dir.mkdir(parents=True, exist_ok=True)
         run_sensitivity_study(com, sensitivity_dir, reference_model=model_r, reference_result=res_r)
         print(f"Sensitivity analysis complete. Check the '{sensitivity_dir.relative_to(Path.cwd())}' folder for plots.")
+    elif args.question == 3:
+        run_q3_pricing(com, args, RESULTS_DIR)
     if args.demo:
         import runpy
         runpy.run_module("src.scenario_generation", run_name="__main__")
