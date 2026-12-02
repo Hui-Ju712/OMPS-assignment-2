@@ -6,8 +6,8 @@
     python main.py --question 2 --variant all       # R, I, C, DP cap, DP-BB, soft-IR uniform, soft-IR individual
     python main.py --question 2 --variant bb        # Q2 with budget balance
     python main.py --question 2 --variant soft-ir   # Q2 with uniform prices, exact BB and lexicographic soft IR
-    python main.py --question 2 --variant soft-ir-individual  # Q2 with individual prices, exact BB and lexicographic soft IR
     python main.py --question 2 --variant ir        # Q2 with exact BB and hard IR using individual prices
+    python main.py --question 2 --sensitivity       # Q2 uniform prices (cap, +BB, +BB+IR) over cap and discount
     python main.py --community my_mix --day d4      # select community and day
     python main.py --members                        # also print all members' summaries
     python main.py --demo                           # also run the Q3 scenario demonstration
@@ -46,7 +46,7 @@ import gurobipy as gp
 from src.data_loader import load_community, list_communities
 from src.model import EnergyCommunityModel
 from src.plotting import plot_community_schedule
-from src.sensitivity import run_cap_sensitivity, run_discount_sensitivity, run_penalty_sensitivity
+from src.sensitivity import run_q2_uniform_sensitivity, run_sensitivity_study
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
@@ -123,6 +123,7 @@ def run_q1_base_comparison(com_data, results_dir=RESULTS_DIR):
     print("Model C Internal Prices:")
     for hour, price in enumerate(res_c["internal_prices"]):
         print(f"Hour {hour:02d}: {price:.3f} DKK/kWh")
+    return model_r, res_r
 
 def _solve_model(data, mode, config, verbose):
     model = EnergyCommunityModel(data, mode=mode, config=config, verbose=verbose)
@@ -519,7 +520,8 @@ def main(argv=None) -> None:
     ap.add_argument("--day", default="d1", help="d1 (base case) ... d7")
     ap.add_argument("--members", action="store_true", help="print the Assignment 1 summary of every member")
     ap.add_argument("--demo", action="store_true", help="run the scenario-generation demonstration")
-    ap.add_argument("--sensitivity", action="store_true", help="run tariff, penalty, and capacity sensitivity analyses")
+    ap.add_argument("--sensitivity", action="store_true",
+                    help="run Q1 tariff/penalty/cap or Q2 discount/cap sensitivity analyses")
     ap.add_argument("--question", type=int, choices=(1, 2, 3), default=1,
                     help="experiment to run (default: 1, the existing Q1 comparison)")
     q2 = ap.add_argument_group("Question 2 options (use with --question 2)")
@@ -581,8 +583,8 @@ def main(argv=None) -> None:
         return
     if args.variant == "all" and args.export_model:
         ap.error("--export-model needs a single variant")
-    if args.question in {2, 3} and args.sensitivity:
-        ap.error("--sensitivity runs the Q1 studies; use --question 1 (the default)")
+    if args.question == 3 and args.sensitivity:
+        ap.error("--sensitivity is for Q1 or Q2; use --study for Q3 sensitivity studies")
     if args.question == 1 and args.export_model:
         ap.error("--export-model requires --question 2")
 
@@ -611,19 +613,17 @@ def main(argv=None) -> None:
     if args.question == 1:
         out_dir = RESULTS_DIR / args.community
         out_dir.mkdir(parents=True, exist_ok=True)
-        run_q1_base_comparison(com, out_dir)
+        model_r, res_r = run_q1_base_comparison(com, out_dir)
+    elif args.sensitivity:
+        run_q2_uniform_sensitivity(com, RESULTS_DIR / args.community / "Q2_uniform_sensitivity",
+                                   time_limit=args.time_limit,
+                                   daily_energy_rule=args.daily_energy_rule)
     elif args.question == 2:
         run_q2_pricing(com, args, RESULTS_DIR)
-    else:
-        if args.n_scenarios < 1 or args.n_oos < 1:
-            ap.error("--n-scenarios and --n-oos must be positive")
-        run_q3_pricing(com, args, RESULTS_DIR)
-    if args.sensitivity:
+    if args.sensitivity and args.question == 1:
         sensitivity_dir = RESULTS_DIR / "base_sensitivity"
         sensitivity_dir.mkdir(parents=True, exist_ok=True)
-        run_discount_sensitivity(com, sensitivity_dir)
-        run_penalty_sensitivity(com, sensitivity_dir)
-        run_cap_sensitivity(com, sensitivity_dir)
+        run_sensitivity_study(com, sensitivity_dir, reference_model=model_r, reference_result=res_r)
         print(f"Sensitivity analysis complete. Check the '{sensitivity_dir.relative_to(Path.cwd())}' folder for plots.")
     if args.demo:
         import runpy

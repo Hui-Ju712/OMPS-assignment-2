@@ -53,7 +53,12 @@ conditions, big-M or SOS1 complementarity, strong-duality linearization of the p
 python main.py                  # Q1 base comparison (R, I, C), with plots and cost CSV
 python main.py --members        # ... plus the Assignment 1 summary of every member
 python main.py --demo           # ... plus the scenario-generation demonstration (Question 3)
+python main.py --sensitivity    # ... plus contract value and DSO congestion sensitivities
 ```
+
+With `--sensitivity`, the Q1 study varies contract discount, penalty, and cap factor. It saves plots and
+`Sensitivity_Results.csv` under `results/base_sensitivity/`.
+
 
 ## 2. Repository structure
 
@@ -347,6 +352,18 @@ after each DP solve; this comparison uses uniform prices for cap and BB.
 Use `--output-dir` for distinct
 parameter studies. Running `python main.py` still executes the existing Q1 comparison;
 `python main.py --sensitivity` retains the Q1 sensitivity studies.
+
+For the Q2 uniform-price sensitivity over contract discount and cap factor, run:
+
+```bash
+python main.py --question 2 --sensitivity --time-limit 60
+```
+
+This compares the cap-only, budget-balanced, and soft-IR models with uniform
+prices. Results are saved separately under
+`results/<community>/Q2_uniform_sensitivity/`, so the Q2 sweep does not replace
+the Q1 sensitivity outputs in `results/base_sensitivity/`. The time limit is
+applied to the Q2 dynamic-pricing solves; the full grid can therefore take a while.
 
 Questions 1 and 2 use the Assignment 1 minimum daily-energy constraint: each member's daily consumption is at least
 the reference energy. In Q2 this inequality is applied consistently to DP and its R/I/C comparisons. The earlier
