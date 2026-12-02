@@ -520,7 +520,8 @@ def main(argv=None) -> None:
     ap.add_argument("--day", default="d1", help="d1 (base case) ... d7")
     ap.add_argument("--members", action="store_true", help="print the Assignment 1 summary of every member")
     ap.add_argument("--demo", action="store_true", help="run the scenario-generation demonstration")
-    ap.add_argument("--sensitivity", action="store_true", help="run tariff, penalty, and capacity sensitivity analyses")
+    ap.add_argument("--sensitivity", action="store_true",
+                    help="run Q1 tariff/penalty/cap or Q2 discount/cap sensitivity analyses")
     ap.add_argument("--question", type=int, choices=(1, 2, 3), default=1,
                     help="experiment to run (default: 1, the existing Q1 comparison)")
     q2 = ap.add_argument_group("Question 2 options (use with --question 2)")
@@ -582,8 +583,8 @@ def main(argv=None) -> None:
         return
     if args.variant == "all" and args.export_model:
         ap.error("--export-model needs a single variant")
-    if args.question in {2, 3} and args.sensitivity:
-        ap.error("--sensitivity runs the Q1 studies; use --question 1 (the default)")
+    if args.question == 3 and args.sensitivity:
+        ap.error("--sensitivity is for Q1 or Q2; use --study for Q3 sensitivity studies")
     if args.question == 1 and args.export_model:
         ap.error("--export-model requires --question 2")
 
@@ -614,7 +615,7 @@ def main(argv=None) -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
         model_r, res_r = run_q1_base_comparison(com, out_dir)
     elif args.sensitivity:
-        run_q2_uniform_sensitivity(com, RESULTS_DIR / f"{args.community}_sensitivity",
+        run_q2_uniform_sensitivity(com, RESULTS_DIR / args.community / "Q2_uniform_sensitivity",
                                    time_limit=args.time_limit,
                                    daily_energy_rule=args.daily_energy_rule)
     elif args.question == 2:
