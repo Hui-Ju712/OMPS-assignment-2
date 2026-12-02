@@ -24,7 +24,7 @@
     # Question 3: Sensitivity studies
     python main.py --question 3 --study study1                                                   # Study 1: N-scaling (N=1,2,3,5,8,10), VSS, runtime & convergence figure
     python main.py --question 3 --study study2a                                                  # Study 2a: CVaR risk-weight sweep (lambda=0..1 at N=5, alpha=0.80)
-    python main.py --question 3 --study study2b                                                  # Study 2b: BB chance-constraint sweep (epsilon=0..1, delta=1 DKK at N=5)
+    python main.py --question 3 --study study2b                                                  # Study 2b: BB chance-constraint sweep (epsilon=0,0.2,0.4,0.6,1; delta=1 DKK at N=5)
     python main.py --question 3 --study report                                                   # Flagship 4-model summary CSV, optimistic vs. independent tie-break check & boxplots
     python main.py --question 3 --study all                                                      # run Study 1, Study 2a, Study 2b, and flagship report (reuses cached Optimal runs)
     python main.py --question 3 --study all --force                                              # force re-solving all study runs, ignoring existing cache
