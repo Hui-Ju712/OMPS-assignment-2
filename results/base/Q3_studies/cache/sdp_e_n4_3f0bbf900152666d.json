@@ -1,0 +1,77 @@
+{
+  "status": "TimeLimitNoIncumbent",
+  "error": "RuntimeError: Stochastic pricing model has no incumbent (Gurobi status 9)",
+  "is_objective_DKK": null,
+  "is_expected_cost_DKK": null,
+  "is_cvar_DKK": null,
+  "mip_gap": null,
+  "runtime_seconds": 300.06355810165405,
+  "vars_continuous": 37824,
+  "vars_binary": 0,
+  "linear_constraints": 37361,
+  "sos1_constraints": 12000,
+  "max_price_DKK": null,
+  "min_price_DKK": null,
+  "max_simultaneous_battery_kW": null,
+  "max_kkt_residual": null,
+  "oos_mean_DKK": null,
+  "oos_std_DKK": null,
+  "oos_cvar90_DKK": null,
+  "oos_cvar95_DKK": null,
+  "oos_cap_rate": null,
+  "oos_bb_deficit_rate": null,
+  "oos_bb_lt_neg1_rate": null,
+  "oos_bb_mean_DKK": null,
+  "oos_bb_worst_DKK": null,
+  "oos_max_expected_ir_DKK": null,
+  "oos_ir_scenario_rate": null,
+  "prices_x_it": null,
+  "in_sample": [],
+  "oos_scenarios": [],
+  "run_parameters": {
+    "community": "EC_base",
+    "day": "d1",
+    "data_fingerprint": "986eef7e5f4dfd01e5446a88cff95c00d6605255035d7e534e38a58f20574488",
+    "price_bounds": [
+      0.0,
+      null
+    ],
+    "daily_energy_rule": "minimum",
+    "mip_gap": 0.0001,
+    "time_limit": 300.0,
+    "seed": 42,
+    "oos_seed": 43,
+    "n_oos": 100,
+    "quantities": [
+      "profile"
+    ],
+    "label": "SDP_E",
+    "n_in_sample": 4,
+    "model_config": {
+      "objective_type": "expected",
+      "cc_target": "none",
+      "price_scope": "individual",
+      "price_bounds": [
+        0.0,
+        null
+      ],
+      "discount": 0.75,
+      "penalty": 10.0,
+      "cap_factor": 1.0,
+      "daily_energy_rule": "minimum",
+      "cvar_alpha": 0.8,
+      "cvar_weight": 0.5,
+      "cc_epsilon": 0.2,
+      "cc_tolerance": 1.0,
+      "ir_reference": "both",
+      "time_limit": 300.0,
+      "mip_gap": 0.0001
+    },
+    "scenario_ids": [
+      0,
+      1,
+      2,
+      3
+    ]
+  }
+}

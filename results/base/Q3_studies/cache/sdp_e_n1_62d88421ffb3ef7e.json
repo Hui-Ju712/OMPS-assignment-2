@@ -1,0 +1,1360 @@
+{
+  "status": "Optimal",
+  "is_objective_DKK": 381.9985617327333,
+  "is_expected_cost_DKK": 381.99856173273395,
+  "is_cvar_DKK": 381.99856173273395,
+  "mip_gap": 0.0,
+  "runtime_seconds": 1.366175889968872,
+  "vars_continuous": 9744,
+  "vars_binary": 0,
+  "linear_constraints": 9353,
+  "sos1_constraints": 3000,
+  "max_price_DKK": 4.524602703109598,
+  "min_price_DKK": 0.0,
+  "max_simultaneous_battery_kW": 0.0,
+  "max_kkt_residual": 3.7214675785435247e-13,
+  "oos_mean_DKK": 376.03472379858164,
+  "oos_std_DKK": 12.553925132868207,
+  "oos_cvar90_DKK": 398.91125495965883,
+  "oos_cvar95_DKK": 400.96917134153733,
+  "oos_cap_rate": 0.01,
+  "oos_bb_deficit_rate": 0.23,
+  "oos_bb_lt_neg1_rate": 0.19,
+  "oos_bb_mean_DKK": 4.583987149090718,
+  "oos_bb_worst_DKK": -8.802050271156986,
+  "oos_max_expected_ir_DKK": 0.7437931174521957,
+  "oos_ir_scenario_rate": 1.0,
+  "prices_x_it": {
+    "C1": [
+      1.2638027564241303,
+      1.2638027564241303,
+      1.2638027564241303,
+      1.2638027564241303,
+      1.2638027564241303,
+      1.2638027564241303,
+      1.2638027564241303,
+      1.2638027564241303,
+      1.7638027564241303,
+      1.7638027564241303,
+      1.7638027564241303,
+      1.7638027564241303,
+      1.7638027564241303,
+      1.7638027564241303,
+      1.7638027564241303,
+      1.2638027564241303,
+      1.2638027564241303,
+      1.2638027564241303,
+      1.7638027564241303,
+      1.7638027564241303,
+      1.7638027564241303,
+      1.7638027564241303,
+      1.2638027564241303,
+      1.2638027564241303
+    ],
+    "C1_PV": [
+      0.9099999999999993,
+      0.9099999999999993,
+      0.9099999999999993,
+      0.9099999999999993,
+      0.9099999999999993,
+      0.9099999999999993,
+      1.41,
+      1.4100000000000006,
+      1.4099999999999995,
+      1.4099999999999993,
+      1.4099999999999993,
+      1.4099999999999993,
+      1.4099999999999993,
+      1.4099999999999993,
+      1.4099999999999993,
+      1.4099999999999995,
+      1.41,
+      1.41,
+      1.4099999999999993,
+      1.4100000000000006,
+      1.4099999999999993,
+      1.4099999999999993,
+      1.4099999999999993,
+      0.9099999999999993
+    ],
+    "C1_B": [
+      0.9966989989970616,
+      0.9966989989970616,
+      0.9966989989970616,
+      0.9966989989970616,
+      0.9966989989970616,
+      0.9966989989970616,
+      0.9966989989970615,
+      0.9966989989970616,
+      1.4966989989970616,
+      1.4966989989970616,
+      1.4966989989970616,
+      1.4966989989970616,
+      1.4966989989970616,
+      1.4966989989970616,
+      1.4966989989970616,
+      1.350770846594848,
+      1.350770846594848,
+      1.350770846594848,
+      1.4966989989970616,
+      1.4966989989970616,
+      1.4966989989970616,
+      1.350770846594848,
+      0.9966989989970616,
+      0.9966989989970616
+    ],
+    "C1_PVB": [
+      1.41,
+      1.2725250000000026,
+      1.2725250000000026,
+      1.2725250000000026,
+      1.2725250000000026,
+      1.41,
+      1.4100000000000006,
+      1.41,
+      2.116343490304709,
+      1.91,
+      2.1163434903047103,
+      2.1163434903047103,
+      1.91,
+      2.1163434903047103,
+      1.91,
+      1.91,
+      1.4099999999999961,
+      1.41,
+      1.91,
+      2.1163434903047103,
+      2.1163434903047103,
+      1.41,
+      1.4100000000000013,
+      1.4100000000000013
+    ],
+    "C2": [
+      0.8721756202369979,
+      0.8721756202369979,
+      0.8721756202369979,
+      0.8721756202369979,
+      0.8721756202369979,
+      0.8721756202369979,
+      0.8721756202369979,
+      0.8721756202369979,
+      1.872175620236998,
+      1.872175620236998,
+      1.872175620236998,
+      1.872175620236998,
+      1.872175620236998,
+      1.872175620236998,
+      1.872175620236998,
+      0.8721756202369979,
+      0.8721756202369979,
+      0.8721756202369979,
+      0.8721756202369979,
+      1.872175620236998,
+      1.872175620236998,
+      1.872175620236998,
+      1.872175620236998,
+      1.872175620236998
+    ],
+    "C2_PV": [
+      1.41,
+      1.41,
+      1.41,
+      1.41,
+      1.41,
+      1.41,
+      1.4099999999999986,
+      1.4099999999999997,
+      2.41,
+      2.41,
+      2.41,
+      2.41,
+      4.524602703109598,
+      2.41,
+      2.41,
+      1.4099999999999993,
+      1.4100000000000001,
+      1.41,
+      1.41,
+      1.4099999999999993,
+      2.41,
+      2.41,
+      2.41,
+      2.41
+    ],
+    "C2_B": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.9025,
+      1.0,
+      0.9025,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "C2_PVB": [
+      0.5623268698060939,
+      0.5623268698060939,
+      0.5623268698060939,
+      0.5623268698060939,
+      0.5623268698060939,
+      0.5623268698060939,
+      1.41,
+      1.4100000000000001,
+      1.562326869806094,
+      1.562326869806094,
+      1.562326869806094,
+      1.562326869806094,
+      1.562326869806094,
+      1.562326869806094,
+      1.562326869806094,
+      1.4099999999999986,
+      1.4099999999999986,
+      1.41,
+      1.4099999999999993,
+      1.562326869806094,
+      1.562326869806094,
+      1.4099999999999997,
+      1.4099999999999997,
+      1.4099999999999997
+    ],
+    "C3": [
+      0.5819742404896462,
+      0.5819742404896462,
+      2.581974240489646,
+      2.581974240489646,
+      0.5819742404896462,
+      0.5819742404896462,
+      0.5819742404896462,
+      0.5819742404896462,
+      0.5819742404896462,
+      0.5819742404896462,
+      2.581974240489646,
+      2.581974240489646,
+      2.581974240489646,
+      2.581974240489646,
+      0.5819742404896462,
+      0.5819742404896462,
+      0.5819742404896462,
+      0.5819742404896462,
+      0.5819742404896462,
+      2.581974240489646,
+      2.581974240489646,
+      0.5819742404896462,
+      2.581974240489646,
+      2.581974240489646
+    ],
+    "C3_PV": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      2.0,
+      0.0,
+      1.41,
+      1.409999999999998,
+      1.682144156164854,
+      1.4099999999999995,
+      2.0,
+      2.0,
+      1.4100000000000004,
+      1.41,
+      1.4099999999999995,
+      1.4099999999999997,
+      1.4100000000000004,
+      1.4099999999999997,
+      1.4099999999999993,
+      1.4099999999999993,
+      2.0,
+      2.0,
+      2.0,
+      0.0
+    ],
+    "C3_B": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.9505456719903187,
+      1.9505456719903187,
+      1.7603674689712625,
+      1.8049999999999415,
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      1.8049999999999948,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "C3_PVB": [
+      0.8146306757648696,
+      0.8146306757648696,
+      1.562326869806104,
+      1.410000000000009,
+      1.4100000000000064,
+      1.4099999999999997,
+      1.4100000000000057,
+      1.4099999999999997,
+      1.5623268698060881,
+      1.5623268698060881,
+      1.5623268698060881,
+      2.8146306757648696,
+      1.4099999999999993,
+      1.41,
+      1.409999999999995,
+      1.4099999999999993,
+      1.4099999999999993,
+      1.4099999999999946,
+      1.4099999999999993,
+      1.5623268698060961,
+      0.8146306757648696,
+      0.8146306757648696,
+      0.8146306757648696,
+      0.8146306757648696
+    ],
+    "C4": [
+      2.0,
+      2.0,
+      0.0,
+      2.0,
+      2.0,
+      2.0,
+      0.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      0.17244731232473232,
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      0.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0
+    ],
+    "C4_PV": [
+      4.0,
+      4.0,
+      4.0,
+      4.0,
+      4.0,
+      0.0,
+      1.4099999999999997,
+      1.4099999999999995,
+      1.41,
+      1.41,
+      1.41,
+      4.0,
+      1.4099999999999995,
+      1.4099999999999995,
+      1.4099999999999984,
+      1.4099999999999993,
+      1.4100000000000001,
+      1.41,
+      1.4099999999999966,
+      3.7768673748035315,
+      4.0,
+      4.0,
+      4.0,
+      4.0
+    ],
+    "C4_B": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      2.2030478516422365,
+      2.2030478516422365,
+      2.2030478516422365,
+      2.2030478516422365,
+      2.2030478516422365,
+      2.2030478516422365,
+      2.2030478516422365,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "C4_PVB": [
+      1.4099999999999977,
+      1.4099999999999977,
+      1.4099999999999977,
+      1.4099999999999977,
+      1.4099999999999977,
+      1.4099999999999997,
+      1.4099999999999977,
+      1.4100000000000001,
+      1.4100000000000001,
+      1.5623268698060713,
+      1.562326869806072,
+      1.5623268698060726,
+      1.4099999999999995,
+      1.4099999999999995,
+      1.4099999999999964,
+      1.4099999999999988,
+      1.4100000000000006,
+      1.410000000000001,
+      1.4100000000000055,
+      1.5623268698060946,
+      1.5623268698060946,
+      1.2610496558356858,
+      1.1380973143917066,
+      1.1380973143917066
+    ]
+  },
+  "in_sample": [
+    {
+      "id": 0,
+      "probability": 1.0,
+      "theta": {
+        "profile": {
+          "C1": 0.9127034951520386,
+          "C1_PV": 1.1638487561232862,
+          "C1_B": 0.8364675202690041,
+          "C1_PVB": 1.1983205153439522,
+          "C2": 1.0418586087817288,
+          "C2_PV": 1.1096771831756347,
+          "C2_B": 0.8048153863424623,
+          "C2_PVB": 0.8066957666615855,
+          "C3": 1.060923498440361,
+          "C3_PV": 0.9225455056476335,
+          "C3_B": 1.0560316654777746,
+          "C3_PVB": 1.027853148603936,
+          "C4": 0.9291544887891667,
+          "C4_PV": 0.872643261104695,
+          "C4_B": 1.0500134161041357,
+          "C4_PVB": 0.9655825429018827
+        },
+        "cL": {
+          "C1": 1.0,
+          "C1_PV": 1.0,
+          "C1_B": 1.0,
+          "C1_PVB": 1.0,
+          "C2": 1.0,
+          "C2_PV": 1.0,
+          "C2_B": 1.0,
+          "C2_PVB": 1.0,
+          "C3": 1.0,
+          "C3_PV": 1.0,
+          "C3_B": 1.0,
+          "C3_PVB": 1.0,
+          "C4": 1.0,
+          "C4_PV": 1.0,
+          "C4_B": 1.0,
+          "C4_PVB": 1.0
+        }
+      },
+      "benchmark_costs_DKK": {
+        "C1": 28.438041712172613,
+        "C1_PV": 20.59406960478437,
+        "C1_B": 25.230736124101128,
+        "C1_PVB": 18.190977196077565,
+        "C2": 26.30842088285312,
+        "C2_PV": 22.22398945488395,
+        "C2_B": 28.956020859010014,
+        "C2_PVB": 26.897797756370814,
+        "C3": 25.978825518624074,
+        "C3_PV": 25.590415956128968,
+        "C3_B": 24.77703199624528,
+        "C3_PVB": 22.3429733029838,
+        "C4": 28.511901554076488,
+        "C4_PV": 26.6490811416133,
+        "C4_B": 24.88369471667323,
+        "C4_PVB": 23.49224246529483
+      },
+      "community_cost_DKK": 381.99856173273395,
+      "external_grid_cost_DKK": 181.3493659454865,
+      "budget_balance_DKK": 6.270539643082884e-13,
+      "member_costs_DKK": {
+        "C1": 28.438041712172616,
+        "C1_PV": 20.448243796615905,
+        "C1_B": 25.230736124101128,
+        "C1_PVB": 17.800988296982283,
+        "C2": 26.308420882853127,
+        "C2_PV": 22.22398945488383,
+        "C2_B": 14.94228239102226,
+        "C2_PVB": 25.80099359657542,
+        "C3": 25.97882551862407,
+        "C3_PV": 25.59041595612896,
+        "C3_B": 24.777031996245285,
+        "C3_PVB": 22.342973302983776,
+        "C4": 28.511901554076513,
+        "C4_PV": 26.64908114161328,
+        "C4_B": 23.462393542560964,
+        "C4_PVB": 23.4922424652948
+      },
+      "imports_kW": [
+        9.389999999999985,
+        9.39000000000001,
+        9.390000000000002,
+        9.389999999999999,
+        9.390000000000008,
+        9.390000000000013,
+        9.390000000000006,
+        9.390000000000011,
+        9.390000000000002,
+        9.389999999999999,
+        9.39,
+        9.39,
+        9.390000000000006,
+        9.389999999999999,
+        9.389999999999997,
+        9.390000000000006,
+        9.390000000000006,
+        8.968945913869247,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        2.421052631578931,
+        9.39000000000003
+      ],
+      "exports_kW": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        5.127027231889487,
+        12.0,
+        3.9491056971095566,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "exceedance_kW": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "oos_scenarios": [
+    {
+      "scenario_id": 0,
+      "probability": 0.01,
+      "community_cost_DKK": 370.4850038633102,
+      "budget_balance_DKK": 8.308269579024909,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 1,
+      "probability": 0.01,
+      "community_cost_DKK": 349.5407688897328,
+      "budget_balance_DKK": 14.070834335082509,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 2,
+      "probability": 0.01,
+      "community_cost_DKK": 374.33880244365747,
+      "budget_balance_DKK": 5.178279664235106,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 3,
+      "probability": 0.01,
+      "community_cost_DKK": 362.81210472217685,
+      "budget_balance_DKK": 8.36531694669037,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 4,
+      "probability": 0.01,
+      "community_cost_DKK": 396.64851692331587,
+      "budget_balance_DKK": -4.470453512692984,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 5,
+      "probability": 0.01,
+      "community_cost_DKK": 361.3319268938987,
+      "budget_balance_DKK": 11.527955820127147,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 6,
+      "probability": 0.01,
+      "community_cost_DKK": 358.3335326447907,
+      "budget_balance_DKK": 12.809343876242906,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 7,
+      "probability": 0.01,
+      "community_cost_DKK": 376.9052558732858,
+      "budget_balance_DKK": 6.031265744798702,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 8,
+      "probability": 0.01,
+      "community_cost_DKK": 379.15692422324776,
+      "budget_balance_DKK": 6.238715175449272,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 9,
+      "probability": 0.01,
+      "community_cost_DKK": 389.64990632242746,
+      "budget_balance_DKK": -2.058829722420853,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 10,
+      "probability": 0.01,
+      "community_cost_DKK": 375.29835742110737,
+      "budget_balance_DKK": 6.287710288302833,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 11,
+      "probability": 0.01,
+      "community_cost_DKK": 360.42307336404895,
+      "budget_balance_DKK": 12.537289979539821,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 12,
+      "probability": 0.01,
+      "community_cost_DKK": 372.30781070239016,
+      "budget_balance_DKK": 5.210180194600412,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 13,
+      "probability": 0.01,
+      "community_cost_DKK": 353.0455655513423,
+      "budget_balance_DKK": 11.231785039556712,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 14,
+      "probability": 0.01,
+      "community_cost_DKK": 368.25339747761745,
+      "budget_balance_DKK": 9.80171952759082,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 15,
+      "probability": 0.01,
+      "community_cost_DKK": 372.71110740878447,
+      "budget_balance_DKK": 6.2924873390634275,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 16,
+      "probability": 0.01,
+      "community_cost_DKK": 368.3821548800456,
+      "budget_balance_DKK": 8.717789919808638,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 17,
+      "probability": 0.01,
+      "community_cost_DKK": 375.134119704708,
+      "budget_balance_DKK": 7.2579631391047315,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 18,
+      "probability": 0.01,
+      "community_cost_DKK": 373.59988549010484,
+      "budget_balance_DKK": 5.456273778284242,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 19,
+      "probability": 0.01,
+      "community_cost_DKK": 376.7350795566291,
+      "budget_balance_DKK": 6.414214936741587,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 20,
+      "probability": 0.01,
+      "community_cost_DKK": 381.1001135733363,
+      "budget_balance_DKK": 1.7796379827872215,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 21,
+      "probability": 0.01,
+      "community_cost_DKK": 369.6391406270301,
+      "budget_balance_DKK": 7.700922531970377,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 22,
+      "probability": 0.01,
+      "community_cost_DKK": 383.0451470665542,
+      "budget_balance_DKK": 0.5568011846978607,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 23,
+      "probability": 0.01,
+      "community_cost_DKK": 392.48592434073225,
+      "budget_balance_DKK": -2.774797613563294,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 24,
+      "probability": 0.01,
+      "community_cost_DKK": 378.50234137020857,
+      "budget_balance_DKK": 4.506790661295895,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 25,
+      "probability": 0.01,
+      "community_cost_DKK": 395.06377217810586,
+      "budget_balance_DKK": -5.085177618105888,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 26,
+      "probability": 0.01,
+      "community_cost_DKK": 392.1371951128107,
+      "budget_balance_DKK": -1.0088041273901922,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 27,
+      "probability": 0.01,
+      "community_cost_DKK": 382.66833126513967,
+      "budget_balance_DKK": 1.1992628969943553,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 28,
+      "probability": 0.01,
+      "community_cost_DKK": 385.8329068775357,
+      "budget_balance_DKK": -2.9353107436966184,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 29,
+      "probability": 0.01,
+      "community_cost_DKK": 375.36793248296203,
+      "budget_balance_DKK": 6.3336303682718835,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 30,
+      "probability": 0.01,
+      "community_cost_DKK": 391.53295509415034,
+      "budget_balance_DKK": -0.7657200987841293,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 31,
+      "probability": 0.01,
+      "community_cost_DKK": 373.2471435383402,
+      "budget_balance_DKK": 6.277190343403504,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 32,
+      "probability": 0.01,
+      "community_cost_DKK": 370.76819341647354,
+      "budget_balance_DKK": 6.705337393782429,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 33,
+      "probability": 0.01,
+      "community_cost_DKK": 391.25943053004295,
+      "budget_balance_DKK": 0.4915718817463812,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 34,
+      "probability": 0.01,
+      "community_cost_DKK": 369.98402417622424,
+      "budget_balance_DKK": 6.302051190300688,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 35,
+      "probability": 0.01,
+      "community_cost_DKK": 391.7603607235002,
+      "budget_balance_DKK": -1.6891801351044364,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 36,
+      "probability": 0.01,
+      "community_cost_DKK": 378.8661873344695,
+      "budget_balance_DKK": 1.5825459723436666,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 37,
+      "probability": 0.01,
+      "community_cost_DKK": 388.57041761481065,
+      "budget_balance_DKK": -1.1817770056562722,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 38,
+      "probability": 0.01,
+      "community_cost_DKK": 363.1498942431931,
+      "budget_balance_DKK": 10.051135235184574,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 39,
+      "probability": 0.01,
+      "community_cost_DKK": 379.3518766459528,
+      "budget_balance_DKK": 2.2781496579003147,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 40,
+      "probability": 0.01,
+      "community_cost_DKK": 378.7113409620981,
+      "budget_balance_DKK": 6.016927140909331,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 41,
+      "probability": 0.01,
+      "community_cost_DKK": 360.65800872910864,
+      "budget_balance_DKK": 10.838044713316663,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 42,
+      "probability": 0.01,
+      "community_cost_DKK": 364.5453270593342,
+      "budget_balance_DKK": 8.42469660239459,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 43,
+      "probability": 0.01,
+      "community_cost_DKK": 358.75597010651074,
+      "budget_balance_DKK": 10.865201954560916,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 44,
+      "probability": 0.01,
+      "community_cost_DKK": 359.8070984342983,
+      "budget_balance_DKK": 13.101564008241382,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 45,
+      "probability": 0.01,
+      "community_cost_DKK": 392.13479879990234,
+      "budget_balance_DKK": -2.4356502596847918,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 46,
+      "probability": 0.01,
+      "community_cost_DKK": 365.55215469735793,
+      "budget_balance_DKK": 11.74022081009656,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 47,
+      "probability": 0.01,
+      "community_cost_DKK": 392.4609615631275,
+      "budget_balance_DKK": -2.507417999519589,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 48,
+      "probability": 0.01,
+      "community_cost_DKK": 376.2589895382471,
+      "budget_balance_DKK": 3.8673057452536455,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 49,
+      "probability": 0.01,
+      "community_cost_DKK": 376.5821758593598,
+      "budget_balance_DKK": 2.6205736324612303,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 50,
+      "probability": 0.01,
+      "community_cost_DKK": 355.532169941554,
+      "budget_balance_DKK": 12.118718664750872,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 51,
+      "probability": 0.01,
+      "community_cost_DKK": 347.5750071572779,
+      "budget_balance_DKK": 15.039883366905883,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 52,
+      "probability": 0.01,
+      "community_cost_DKK": 385.74690638762786,
+      "budget_balance_DKK": -0.27604340515716785,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 53,
+      "probability": 0.01,
+      "community_cost_DKK": 368.95424376195285,
+      "budget_balance_DKK": 8.510061203331531,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 54,
+      "probability": 0.01,
+      "community_cost_DKK": 357.87747657382306,
+      "budget_balance_DKK": 12.263879000888778,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 55,
+      "probability": 0.01,
+      "community_cost_DKK": 372.28476207128284,
+      "budget_balance_DKK": 6.160714474617748,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 56,
+      "probability": 0.01,
+      "community_cost_DKK": 361.0217757057968,
+      "budget_balance_DKK": 8.343803259638719,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 57,
+      "probability": 0.01,
+      "community_cost_DKK": 374.24804415640574,
+      "budget_balance_DKK": 4.481674076815466,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 58,
+      "probability": 0.01,
+      "community_cost_DKK": 373.2397344527624,
+      "budget_balance_DKK": 3.0952888642964353,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 59,
+      "probability": 0.01,
+      "community_cost_DKK": 403.429840581406,
+      "budget_balance_DKK": -5.033861021649898,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 60,
+      "probability": 0.01,
+      "community_cost_DKK": 378.190152588003,
+      "budget_balance_DKK": 3.392110457707588,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 61,
+      "probability": 0.01,
+      "community_cost_DKK": 393.85039778901375,
+      "budget_balance_DKK": -0.5795478075199867,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 62,
+      "probability": 0.01,
+      "community_cost_DKK": 374.9467667006069,
+      "budget_balance_DKK": 3.4573247270574257,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 63,
+      "probability": 0.01,
+      "community_cost_DKK": 396.13746482741175,
+      "budget_balance_DKK": -6.040392637547086,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 64,
+      "probability": 0.01,
+      "community_cost_DKK": 399.0352737151195,
+      "budget_balance_DKK": -5.418503807256798,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 65,
+      "probability": 0.01,
+      "community_cost_DKK": 376.7051194397734,
+      "budget_balance_DKK": 5.083778840480363,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 66,
+      "probability": 0.01,
+      "community_cost_DKK": 376.73892681124966,
+      "budget_balance_DKK": 5.5299547085186305,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 67,
+      "probability": 0.01,
+      "community_cost_DKK": 371.74946727837516,
+      "budget_balance_DKK": 5.870448433398906,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 68,
+      "probability": 0.01,
+      "community_cost_DKK": 374.18073215281163,
+      "budget_balance_DKK": 7.617594768227491,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 69,
+      "probability": 0.01,
+      "community_cost_DKK": 368.9125181226842,
+      "budget_balance_DKK": 6.285631929534475,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 70,
+      "probability": 0.01,
+      "community_cost_DKK": 380.89382460224954,
+      "budget_balance_DKK": 3.8099999197579564,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 71,
+      "probability": 0.01,
+      "community_cost_DKK": 401.4484747790841,
+      "budget_balance_DKK": -7.269424358550452,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 72,
+      "probability": 0.01,
+      "community_cost_DKK": 369.4815494002406,
+      "budget_balance_DKK": 7.667706846895896,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 73,
+      "probability": 0.01,
+      "community_cost_DKK": 382.48561010316496,
+      "budget_balance_DKK": 2.6108231097114185,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 74,
+      "probability": 0.01,
+      "community_cost_DKK": 374.40408929905027,
+      "budget_balance_DKK": 7.618766494823774,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 75,
+      "probability": 0.01,
+      "community_cost_DKK": 374.27833569428384,
+      "budget_balance_DKK": 6.0434670013630125,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 76,
+      "probability": 0.01,
+      "community_cost_DKK": 365.2703617821599,
+      "budget_balance_DKK": 7.8848471433515215,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 77,
+      "probability": 0.01,
+      "community_cost_DKK": 357.10062906457426,
+      "budget_balance_DKK": 10.127153067098902,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 78,
+      "probability": 0.01,
+      "community_cost_DKK": 361.0652626728596,
+      "budget_balance_DKK": 11.681337618788632,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 79,
+      "probability": 0.01,
+      "community_cost_DKK": 362.05267379275955,
+      "budget_balance_DKK": 9.720084872357688,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 80,
+      "probability": 0.01,
+      "community_cost_DKK": 372.6041766572065,
+      "budget_balance_DKK": 5.120044942000675,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 81,
+      "probability": 0.01,
+      "community_cost_DKK": 395.44776761853063,
+      "budget_balance_DKK": -3.985389403659326,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 82,
+      "probability": 0.01,
+      "community_cost_DKK": 370.9911090269861,
+      "budget_balance_DKK": 7.843844954124165,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 83,
+      "probability": 0.01,
+      "community_cost_DKK": 369.1313389930251,
+      "budget_balance_DKK": 7.26455950886384,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 84,
+      "probability": 0.01,
+      "community_cost_DKK": 375.552152934428,
+      "budget_balance_DKK": 5.125796310540579,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 85,
+      "probability": 0.01,
+      "community_cost_DKK": 369.3685712288186,
+      "budget_balance_DKK": 7.922732898910056,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 86,
+      "probability": 0.01,
+      "community_cost_DKK": 404.27309013265983,
+      "budget_balance_DKK": -8.802050271156986,
+      "exceedance_kWh": 0.0018550281569318372
+    },
+    {
+      "scenario_id": 87,
+      "probability": 0.01,
+      "community_cost_DKK": 367.68046638275706,
+      "budget_balance_DKK": 9.821307062361768,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 88,
+      "probability": 0.01,
+      "community_cost_DKK": 377.27412108700923,
+      "budget_balance_DKK": 6.065780353877187,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 89,
+      "probability": 0.01,
+      "community_cost_DKK": 384.5666278334493,
+      "budget_balance_DKK": 2.7187231165027015,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 90,
+      "probability": 0.01,
+      "community_cost_DKK": 399.14330068232596,
+      "budget_balance_DKK": -5.981997948942308,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 91,
+      "probability": 0.01,
+      "community_cost_DKK": 368.3640683581682,
+      "budget_balance_DKK": 5.73450052975403,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 92,
+      "probability": 0.01,
+      "community_cost_DKK": 370.47933991423713,
+      "budget_balance_DKK": 5.184532404974334,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 93,
+      "probability": 0.01,
+      "community_cost_DKK": 363.9226401922984,
+      "budget_balance_DKK": 9.761596761947146,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 94,
+      "probability": 0.01,
+      "community_cost_DKK": 398.48504815862884,
+      "budget_balance_DKK": -3.865435994711106,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 95,
+      "probability": 0.01,
+      "community_cost_DKK": 372.49708205845945,
+      "budget_balance_DKK": 6.052744943503853,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 96,
+      "probability": 0.01,
+      "community_cost_DKK": 384.985073639317,
+      "budget_balance_DKK": -0.6867941180919388,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 97,
+      "probability": 0.01,
+      "community_cost_DKK": 367.5751634793921,
+      "budget_balance_DKK": 6.643419456558718,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 98,
+      "probability": 0.01,
+      "community_cost_DKK": 386.02437573278553,
+      "budget_balance_DKK": 1.695250873148325,
+      "exceedance_kWh": 0.0
+    },
+    {
+      "scenario_id": 99,
+      "probability": 0.01,
+      "community_cost_DKK": 391.37586602477404,
+      "budget_balance_DKK": -3.0955696396102326,
+      "exceedance_kWh": 0.0
+    }
+  ],
+  "diagnostics": {
+    "kkt_primal_residual": 3.7214675785435247e-13,
+    "kkt_stationarity_residual": 5.829114968491921e-14,
+    "kkt_complementarity_residual": 0.0,
+    "payment_identity_residual": 1.9184653865522705e-13,
+    "max_simultaneous_import_export_kW": 0.0,
+    "max_simultaneous_battery_kW": 0.0,
+    "max_fictitious_exceedance_kW": 3.019806626980426e-14
+  },
+  "run_parameters": {
+    "community": "EC_base",
+    "day": "d1",
+    "data_fingerprint": "986eef7e5f4dfd01e5446a88cff95c00d6605255035d7e534e38a58f20574488",
+    "price_bounds": [
+      0.0,
+      null
+    ],
+    "daily_energy_rule": "minimum",
+    "mip_gap": 0.0001,
+    "time_limit": 240.0,
+    "seed": 42,
+    "oos_seed": 43,
+    "n_oos": 100,
+    "quantities": [
+      "profile"
+    ],
+    "label": "SDP_E",
+    "n_in_sample": 1,
+    "model_config": {
+      "objective_type": "expected",
+      "cc_target": "none",
+      "price_scope": "individual",
+      "price_bounds": [
+        0.0,
+        null
+      ],
+      "discount": 0.75,
+      "penalty": 10.0,
+      "cap_factor": 1.0,
+      "daily_energy_rule": "minimum",
+      "cvar_alpha": 0.8,
+      "cvar_weight": 0.5,
+      "cc_epsilon": 0.2,
+      "cc_tolerance": 1.0,
+      "ir_reference": "both",
+      "time_limit": 240.0,
+      "mip_gap": 0.0001
+    },
+    "scenario_ids": [
+      0
+    ]
+  }
+}

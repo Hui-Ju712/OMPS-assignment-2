@@ -11,6 +11,29 @@
     python main.py --community my_mix --day d4      # select community and day
     python main.py --members                        # also print all members' summaries
     python main.py --demo                           # also run the Q3 scenario demonstration
+
+# Question 3: Single-model runs and side-by-side comparison
+    python main.py --question 3 --model det                                                      # Q3 deterministic expected-value baseline (DP_det)
+    python main.py --question 3 --model sdp_e --n-scenarios 5                                    # Q3 risk-neutral expected-cost stochastic model (SDP_E)
+    python main.py --question 3 --model sdp_cvar --n-scenarios 5 --cvar-alpha 0.80 --cvar-weight 0.50
+                                                                                                 # Q3 risk-averse CVaR stochastic model (SDP_CVaR)
+    python main.py --question 3 --model sdp_cc --n-scenarios 5 --cc-target bb --cc-epsilon 0.20 --cc-tolerance 1.0
+                                                                                                 # Q3 chance-constrained stochastic model (SDP_CC; target: bb|cap|ir)
+    python main.py --question 3 --model compare --n-scenarios 5 --n-oos 100 --seed 42            # run all 4 Q3 models (DP_det, SDP_E, SDP_CVaR, SDP_CC) and compare OOS
+
+    # Question 3: Sensitivity studies
+    python main.py --question 3 --study study1                                                   # Study 1: N-scaling (N=1,2,3,5,8,10), VSS, runtime & convergence figure
+    python main.py --question 3 --study study2a                                                  # Study 2a: CVaR risk-weight sweep (lambda=0..1 at N=5, alpha=0.80)
+    python main.py --question 3 --study study2b                                                  # Study 2b: BB chance-constraint sweep (epsilon=0..1, delta=1 DKK at N=5)
+    python main.py --question 3 --study report                                                   # Flagship 4-model summary CSV, optimistic vs. independent tie-break check & boxplots
+    python main.py --question 3 --study all                                                      # run Study 1, Study 2a, Study 2b, and flagship report (reuses cached Optimal runs)
+    python main.py --question 3 --study all --force                                              # force re-solving all study runs, ignoring existing cache
+
+    # Optional Q3 modifiers (work with --model and --study)
+    #   --uncertainty profile cL        include disutility cL uncertainty alongside load profile (default: profile)
+    #   --oos-seed 43 --n-oos 100       override out-of-sample seed (default: seed + 1) and OOS sample count
+    #   --time-limit 240 --mip-gap 1e-4 set Gurobi solver time limit (s) and relative MIP gap
+    #   --daily-energy-rule minimum     daily energy constraint: minimum (>= E_min, default) or fixed (== E_min)
 """
 from __future__ import annotations
 
@@ -326,6 +349,170 @@ def run_q2_pricing(data, args, results_dir=RESULTS_DIR):
     from src.q2_reporting import generate_q2_report
     generate_q2_report(output, args.compare_results, args.diagnose_ir, args.community)
 
+
+def run_q3_pricing(data, args, results_dir=RESULTS_DIR):
+    """Solve Q3 pricing variants and evaluate their fixed prices out of sample."""
+    import json
+
+    from src.stochastic_model import (
+        StochasticPricingModel,
+        draw_scenario_sets,
+        evaluate_prices_on_scenarios,
+        expected_value_scenario,
+        make_model_config,
+    )
+
+    config = make_model_config(
+        data, price_min=0.0 if args.price_min is None else args.price_min,
+        price_max=args.price_max,
+        daily_energy_rule=args.daily_energy_rule, cap_factor=args.cap_factor,
+        ir_reference=args.ir_reference, time_limit=args.time_limit, mip_gap=args.mip_gap,
+        discount=args.discount, penalty=args.penalty,
+        cvar_alpha=args.cvar_alpha, cvar_weight=args.cvar_weight,
+        cc_epsilon=args.cc_epsilon, cc_tolerance=args.cc_tolerance,
+    )
+    config = {key: value for key, value in config.items() if value is not None}
+    expected = expected_value_scenario(data, quantities=tuple(args.uncertainty))
+    effective_n = 1 if args.model == "det" else args.n_scenarios
+    in_sample, oos_scenarios, seed_metadata = draw_scenario_sets(
+        data, effective_n, args.n_oos, args.seed, args.oos_seed,
+        quantities=tuple(args.uncertainty),
+    )
+    expected_manifest = [{"id": "expected", "probability": 1.0,
+                          "theta": expected["theta"], "index": {}}]
+    in_manifest = expected_manifest if args.model == "det" else [{"id": scenario["id"], "probability": scenario["probability"],
+                    "theta": scenario["theta"],
+                    "index": {f"{quantity}:{cid}": index
+                              for (quantity, cid), index in scenario["index"].items()}}
+                   for scenario in in_sample]
+    oos_manifest = [{"id": scenario["id"], "probability": scenario["probability"],
+                     "theta": scenario["theta"],
+                     "index": {f"{quantity}:{cid}": index
+                               for (quantity, cid), index in scenario["index"].items()}}
+                    for scenario in oos_scenarios]
+
+    def solve(scenarios, model_config=config, price_start=None):
+        model = StochasticPricingModel(data, scenarios, model_config,
+                                       verbose=args.verbose, price_start=price_start)
+        try:
+            result = model.solve()
+            return result
+        finally:
+            model.dispose()
+
+    results = {}
+    if args.model in {"det", "compare"}:
+        deterministic = solve([expected])
+        deterministic["oos"] = evaluate_prices_on_scenarios(
+            deterministic["prices_x_it"], oos_scenarios, data, config)
+        results["DP_det"] = deterministic
+
+    if args.model in {"sdp_e", "compare"}:
+        # Explicit cross-check: the expected-value singleton and DP_det use this same class.
+        consistency = solve([expected])
+        if args.model == "compare":
+            reference = results["DP_det"]
+        else:
+            reference = solve([expected])
+        consistency_error = max(
+            abs(consistency["objective_value_DKK"] - reference["objective_value_DKK"]),
+            max(abs(consistency["prices_x_it"][cid][t] - reference["prices_x_it"][cid][t])
+                for cid in data.member_ids for t in range(24)),
+        )
+        if consistency_error >= 1e-6:
+            raise RuntimeError(f"DP_det / expected-scenario SDP_E consistency failed: {consistency_error:g}")
+        residuals_ok = all(
+            value < 1e-6 for key, value in consistency["diagnostics"].items()
+            if key in {"kkt_primal_residual", "kkt_stationarity_residual",
+                       "kkt_complementarity_residual", "payment_identity_residual"})
+        if not residuals_ok:
+            raise RuntimeError(f"Expected-scenario KKT/payment residual check failed: {consistency['diagnostics']}")
+        stochastic = solve(in_sample, price_start=results["DP_det"]["prices_x_it"]
+                   if args.model == "compare" else None)
+        stochastic["oos"] = evaluate_prices_on_scenarios(
+            stochastic["prices_x_it"], oos_scenarios, data, config)
+        stochastic["consistency_check"] = {
+            "expected_singleton_objective_difference_DKK": abs(
+                consistency["objective_value_DKK"] - reference["objective_value_DKK"]),
+            "expected_singleton_max_price_difference": max(
+                abs(consistency["prices_x_it"][cid][t] - reference["prices_x_it"][cid][t])
+                for cid in data.member_ids for t in range(24)),
+            "residuals_below_1e-6": residuals_ok,
+        }
+        results["SDP_E"] = stochastic
+
+    if args.model in {"sdp_cvar", "compare"}:
+        cvar_config = {**config, "objective_type": "cvar"}
+        cvar_result = solve(in_sample, cvar_config,
+                    results.get("SDP_E", results.get("DP_det", {})).get("prices_x_it"))
+        cvar_result["oos"] = evaluate_prices_on_scenarios(
+            cvar_result["prices_x_it"], oos_scenarios, data, config)
+        results["SDP_CVaR"] = cvar_result
+
+    if args.model in {"sdp_cc", "compare"}:
+        cc_config = {**config, "cc_target": args.cc_target}
+        cc_result = solve(in_sample, cc_config,
+                  results.get("SDP_E", results.get("DP_det", {})).get("prices_x_it"))
+        cc_result["oos"] = evaluate_prices_on_scenarios(
+            cc_result["prices_x_it"], oos_scenarios, data, config)
+        results["SDP_CC"] = cc_result
+
+    if args.model == "compare":
+        print("\nQ3 side-by-side comparison")
+        print(f"{'Model':<10} {'IS objective':>13} {'IS expected':>13} {'IS CVaR':>11} "
+              f"{'OOS mean':>13} {'OOS CVaR95':>13} {'Cap rate':>9} "
+              f"{f'BB < -{args.cc_tolerance:g}':>11} {'BB mean':>11} {'BB worst':>11} "
+              f"{'max E[IR]':>11} {'V/L/SOS1':>18} {'Runtime s':>11}")
+        for label, result in results.items():
+            oos = result["oos"]["summary"]
+            cap_rate = oos["cap_exceedance"]["scenario_frequency"]
+            bb_beyond_tolerance = sum(
+                row["budget_balance_DKK"] < -args.cc_tolerance
+                for row in result["oos"]["scenarios"])
+            bb_beyond_tolerance /= len(result["oos"]["scenarios"])
+            in_sample_cvar = result.get("in_sample_cvar_DKK", float("nan"))
+            print(f"{label:<10} {result['objective_value_DKK']:>13.3f} "
+                  f"{result['expected_cost_DKK']:>13.3f} {in_sample_cvar:>11.3f} "
+                  f"{oos['community_cost_DKK']['mean']:>13.3f} "
+                  f"{oos['community_cost_DKK']['cvar_95']:>13.3f} "
+                  f"{cap_rate:>9.3f} {bb_beyond_tolerance:>11.3f} "
+                  f"{oos['bb_mean_DKK']:>11.3f} {oos['bb_min_DKK']:>11.3f} "
+                  f"{oos['ir']['max_expected_ir_violation_DKK']:>11.3f} "
+                  f"{result['model_size']['variables_continuous']:>5d}/"
+                  f"{result['model_size']['linear_constraints']:>5d}/"
+                  f"{result['model_size']['sos1_constraints']:>4d} "
+                  f"{result['runtime_seconds']:>11.2f}")
+        residual_keys = ("kkt_primal_residual", "kkt_stationarity_residual",
+                         "kkt_complementarity_residual", "payment_identity_residual")
+        print("\nQ3 price and optimality diagnostics")
+        for label, result in results.items():
+            all_prices = [price for member_prices in result["prices_x_it"].values()
+                          for price in member_prices]
+            diagnostic = result["diagnostics"]
+            residuals = [diagnostic[key] for key in residual_keys]
+            residual_text = "/".join(f"{value:.2e}" for value in residuals)
+            residual_status = "PASS" if all(value < 1e-6 for value in residuals) else "FAIL"
+            print(f"{label:<10} min(x_it)={min(all_prices):.6f} "
+                  f"max(x_it)={max(all_prices):.6f} "
+                  f"max_simultaneous_battery_kW="
+                  f"{diagnostic['max_simultaneous_battery_kW']:.3e} "
+                  f"KKT/primal/stationarity/complementarity/payment="
+                  f"{residual_text} {residual_status}")
+
+    output = args.output_dir or results_dir / args.community
+    output.mkdir(parents=True, exist_ok=True)
+    output_file = output / f"Q3_{args.model}_N{effective_n}_seed{args.seed}.json"
+    payload = {
+        "question": 3, "community": args.community, "day": args.day,
+        "model": args.model, "configuration": config, "seeds": seed_metadata,
+        "expected_scenario": expected_manifest,
+        "in_sample_scenarios": in_manifest, "oos_scenarios": oos_manifest,
+        "results": results,
+    }
+    with output_file.open("w", encoding="utf-8") as stream:
+        json.dump(payload, stream, indent=2, allow_nan=False)
+    print(f"Q3 structured results saved to {output_file}")
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--community", default="base", help=f"base (shipped) or your own params_community_<name>.json; available: {list_communities()}")
@@ -333,7 +520,7 @@ def main(argv=None) -> None:
     ap.add_argument("--members", action="store_true", help="print the Assignment 1 summary of every member")
     ap.add_argument("--demo", action="store_true", help="run the scenario-generation demonstration")
     ap.add_argument("--sensitivity", action="store_true", help="run tariff, penalty, and capacity sensitivity analyses")
-    ap.add_argument("--question", type=int, choices=(1, 2), default=1,
+    ap.add_argument("--question", type=int, choices=(1, 2, 3), default=1,
                     help="experiment to run (default: 1, the existing Q1 comparison)")
     q2 = ap.add_argument_group("Question 2 options (use with --question 2)")
     q2.add_argument("--variant", choices=("cap", "bb", "soft-ir", "soft-ir-individual", "ir", "all"), default="cap")
@@ -359,6 +546,27 @@ def main(argv=None) -> None:
                     help="also compare an existing Q2 result folder; repeat for several folders")
     q2.add_argument("--diagnose-ir", action="store_true",
                     help="minimize participation shortfalls by repricing the saved fixed BB/C dispatch")
+    q3 = ap.add_argument_group("Question 3 options (use with --question 3)")
+    q3.add_argument("--study", choices=("none", "study1", "study2a", "study2b", "report", "all"),
+                    default="none", help="run a cached Q3 batch study or flagship report")
+    q3.add_argument("--force", action="store_true",
+                    help="re-solve Q3 study runs even when matching cache entries exist")
+    q3.add_argument("--model", choices=("det", "sdp_e", "sdp_cvar", "sdp_cc", "compare"), default="sdp_e",
+                    help="DP_det, SDP_E, SDP_CVaR, SDP_CC, or all four with a comparison table")
+    q3.add_argument("--cvar-alpha", type=float, default=0.80)
+    q3.add_argument("--cvar-weight", type=float, default=0.50)
+    q3.add_argument("--cc-target", choices=("bb", "cap", "ir"), default="bb")
+    q3.add_argument("--cc-epsilon", type=float, default=0.20)
+    q3.add_argument("--cc-tolerance", type=float, default=1.0)
+    q3.add_argument("--n-scenarios", type=int, default=5,
+                    help="number of nested in-sample scenarios for SDP_E")
+    q3.add_argument("--n-oos", type=int, default=100,
+                    help="number of independent out-of-sample scenarios")
+    q3.add_argument("--seed", type=int, default=42, help="in-sample scenario seed")
+    q3.add_argument("--oos-seed", type=int,
+                    help="OOS seed (default: in-sample seed + 1)")
+    q3.add_argument("--uncertainty", choices=("profile", "cL"), nargs="+",
+                    default=("profile",), help="uncertain preference quantities")
     args = ap.parse_args(argv)
     if args.variant in {"ir", "soft-ir-individual"} and args.price_scope == "uniform":
         ap.error(f"The {args.variant} variant uses individual prices; omit --price-scope or use individual")
@@ -373,12 +581,25 @@ def main(argv=None) -> None:
         return
     if args.variant == "all" and args.export_model:
         ap.error("--export-model needs a single variant")
-    if args.question == 2 and args.sensitivity:
+    if args.question in {2, 3} and args.sensitivity:
         ap.error("--sensitivity runs the Q1 studies; use --question 1 (the default)")
     if args.question == 1 and args.export_model:
         ap.error("--export-model requires --question 2")
 
     com = load_community(args.community, day=args.day)
+    if args.question == 3 and args.study != "none":
+        from src.q3_experiments import run_q3_study
+        run_q3_study(
+            com, args.study, force=args.force,
+            output_root=args.output_dir or RESULTS_DIR / args.community / "Q3_studies",
+            price_bounds=(0.0 if args.price_min is None else args.price_min,
+                          args.price_max),
+            daily_energy_rule=args.daily_energy_rule,
+            mip_gap=args.mip_gap, time_limit=args.time_limit, seed=args.seed,
+            oos_seed=args.oos_seed or (args.seed + 1), n_oos=args.n_oos,
+            quantities=tuple(args.uncertainty),
+        )
+        return
     print(com.summary(), "\n")
     if args.members:
         for m in com.members:
@@ -391,8 +612,12 @@ def main(argv=None) -> None:
         out_dir = RESULTS_DIR / args.community
         out_dir.mkdir(parents=True, exist_ok=True)
         run_q1_base_comparison(com, out_dir)
-    else:
+    elif args.question == 2:
         run_q2_pricing(com, args, RESULTS_DIR)
+    else:
+        if args.n_scenarios < 1 or args.n_oos < 1:
+            ap.error("--n-scenarios and --n-oos must be positive")
+        run_q3_pricing(com, args, RESULTS_DIR)
     if args.sensitivity:
         sensitivity_dir = RESULTS_DIR / "base_sensitivity"
         sensitivity_dir.mkdir(parents=True, exist_ok=True)
