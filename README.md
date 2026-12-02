@@ -100,6 +100,92 @@ python main.py --question 3 --study all          # all studies; reuses matching 
 Use `--force` with a study to ignore cached solves. Study results are saved under
 `results/<community>/Q3_studies/`.
 
+## Assignment setting and assumptions
+
+All questions use the same 24-hour, one-day community case and contract data.
+The DSO observes the community at one connection point. The hourly import cap
+is soft: imports above it are allowed and penalized per kWh; the contract
+discount applies to grid tariffs on metered imports and exports. The community
+has no internal network model: member exchanges behind the meter enter only
+through the hourly energy balance and incur no grid tariff.
+
+- **Q1 — Direct dispatch, perfect information.** Preferences, constraints, and
+  PV availability are known before the day-ahead schedule. Compare independent
+  operation without a contract (`R`, full grid tariffs and no peer exchange),
+  individual contracts (`I`), and a shared community contract with centralized
+  dispatch (`C`), an ideal upper bound on community welfare under the contract.
+  In the base split, each individual cap is proportional to that member’s
+  reference-case net imports. Duals of the internal balance define the
+  settlement price. Include a contract-term sensitivity with stated metrics and
+  reference points from both the community’s and DSO’s perspectives. For C,
+  examine the dual settlement, member-level gains against R and I, and budget
+  balance.
+- **Q2 — Price-based dispatch, perfect information.** The manager cannot control
+  devices directly. After day-ahead prices and the cap are known, it posts one
+  24-hour internal price vector, common to every member. Members then optimize
+  their own devices, and the manager anticipates their responses exactly. The
+  manager pays the external bill; members pay or receive the posted price on
+  net energy. Compare cap-only, budget balance, then individual rationality
+  (each member is no worse off than the chosen outside option). State how tied
+  member responses are handled and discuss the practical implication; this
+  implementation uses the optimistic solution concept. If uniform prices make
+  requirements infeasible, justify any relaxation or price discrimination.
+  Include a contract-term sensitivity that reports feasibility, efficiency
+  cost, and blocking members at each requirement step.
+- **Q3 — Price-based dispatch, uncertain preferences.** Prices are posted before
+  uncertain preferences are realized; all uncertain parameters are realized
+  together before members respond. In the base uncertainty model, each member’s
+  reference profile follows `reference_load[t] = max_load * rho_t^theta`, with
+  one scaled-Beta draw of `theta` per member shared across the day (defaults:
+  bounds `[0.8, 1.2]`, mean `1`, concentration `2`). Draws are independent
+  across members and uncertain quantities, then merged into joint scenarios.
+  Daily minimum energy and hourly bounds follow the scenario profile. Uncertain
+  disutility slopes (`cL`, scaling-factor bounds `[0.6, 1.4]`) are an optional
+  variation, not part of the base case. Use one price vector across scenarios,
+  with scenario-specific member responses, grid exchanges, and settlements.
+  Compare a deterministic expected-parameter baseline with the
+  risk-neutral stochastic model and at least two justified alternatives. Report
+  in-sample and out-of-sample constraint satisfaction, cost distributions, and
+  solution times; use at least 100 out-of-sample scenarios, common scenarios
+  across model comparisons, and report all seeds. Include a study of how
+  in-sample scenario count affects accuracy and runtime, using nested or
+  common-random-number samples and the same out-of-sample set throughout.
+
+### Chosen model extensions
+
+- **Q2 infeasibility.** Soft IR keeps the common-price assumption and exact
+  budget balance, then minimizes total member shortfall before minimizing
+  community cost. This measures the smallest aggregate participation
+  compromise and shows which members bear it. The individual-price soft-IR
+  run adds member-specific prices with a nonnegative price floor, testing
+  whether price discrimination reduces that shortfall. Hard IR with individual
+  prices is available to test whether exact participation constraints can be
+  met. A time limit without a proven lower bound is not treated as proof of
+  infeasibility.
+- **Q3 uncertainty.** The base study varies reference profiles because this
+  directly changes members’ preferred demand, daily minimum energy, and hourly
+  bounds. It keeps disutility slopes fixed so the base results isolate profile
+  uncertainty; slope uncertainty is a separate option. The provided profile
+  multiplier has bounds `[0.8, 1.2]`, mean `1`, and concentration `2` (a
+  uniform distribution over the bounds). These are transparent design values
+  centered on the nominal parameter, not estimates calibrated from observed
+  forecast errors. Five in-sample scenarios are used for the main comparison
+  to limit the size of the scenario-replicated optimization model; Study 1
+  checks the accuracy/runtime trade-off over several sample sizes. One hundred
+  independent out-of-sample scenarios check performance on unseen draws.
+- **Q3 risk and constraint handling.** The risk-neutral model minimizes
+  expected community cost and enforces budget balance and IR in expectation;
+  this is the reference formulation. CVaR uses `alpha=0.80` and weight `0.50`,
+  giving equal weight to expected cost and the upper-tail cost measure. It
+  tests whether reducing exposure to expensive scenarios is worth the added
+  expected cost. The chance-constrained model targets budget-balance deficits,
+  the manager’s direct risk of unrecovered external costs: with `epsilon=0.20`
+  and a `1 DKK` tolerance, it allows the deficit to exceed that tolerance in
+  at most 20% of in-sample scenarios, while retaining the expected balance and
+  IR constraints. This makes the protection level explicit; the out-of-sample
+  evaluation checks how well it generalizes. These risk settings are study
+  choices, not guarantees about unseen scenarios.
+
 ## Data and code
 
 - `data/` contains the shared appliance and grid parameters, seven daily
